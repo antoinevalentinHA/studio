@@ -46,6 +46,14 @@ jobs:
         shell: bash
         run: mvn -B -Dskip.installnodeyarn=true -Dskip.yarn=true test
 
+      # The suites start the application from its classes; only this runs the launcher scripts and the
+      # archive a user downloads. The frontend is left out of it, for the reason given above.
+      - name: Start the distribution archive
+        shell: bash
+        run: |
+          mvn -B -q -DskipTests -Dskip.installnodeyarn=true -Dskip.yarn=true package
+          .github/scripts/smoke-test-dist.sh web-ui/target/studio-web-ui-*-dist.zip
+
       # The build must never dirty a tracked file. This guards against a plugin quietly rewriting
       # something in the working tree.
       - name: Verify the build left tracked files untouched
