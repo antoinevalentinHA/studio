@@ -12,20 +12,54 @@ import './Modal.css';
 
 class Modal extends React.Component {
 
+    dialog = React.createRef();
+
+    componentDidMount() {
+        // A dialog takes the focus, and gives it back to whatever opened it. The dialog itself is
+        // focused rather than its first button, which may be the one that deletes something.
+        this.openedFrom = document.activeElement;
+        this.dialog.current.focus();
+    }
+
+    componentWillUnmount() {
+        if (this.openedFrom && document.contains(this.openedFrom)) {
+            this.openedFrom.focus();
+        }
+    }
+
+    onKeyDown = event => {
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            this.props.onClose(event);
+        } else if (event.key === 'Tab') {
+            // The page behind is still there, and must not be reached
+            const controls = [...this.dialog.current.querySelectorAll('a[href], button, input, select, textarea')]
+                .filter(control => !control.disabled);
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            const outside = !controls.includes(document.activeElement);
+            if (event.shiftKey ? outside || document.activeElement === first : document.activeElement === last) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        }
+    };
+
     render() {
         let classes = 'modal show ';
         if (this.props.className) {
             classes += this.props.className
         }
         return (
-            <div className={classes} id={`modal-${this.props.id}`} tabIndex="-1" role="dialog">
+            <div className={classes} id={`modal-${this.props.id}`} tabIndex="-1" role="dialog" aria-modal="true"
+                 aria-labelledby={`modal-${this.props.id}-title`} ref={this.dialog} onKeyDown={this.onKeyDown}>
                 <div className="modal-dialog modal-dialog-centered" role="document">
                     <div className="modal-content">
                         <div className="modal-header">
                             <button type="button" className="close" aria-label="Close" onClick={this.props.onClose}>
                                 <span aria-hidden="true">&times;</span>
                             </button>
-                            <h4 className="modal-title">{this.props.title}</h4>
+                            <h4 className="modal-title" id={`modal-${this.props.id}-title`}>{this.props.title}</h4>
                         </div>
                         <div className="modal-body">
                             {this.props.content}
