@@ -12,7 +12,15 @@ import com.google.gson.stream.JsonReader;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -31,6 +39,9 @@ public class DatabaseMetadataService {
 
     private final Map<String, JsonObject> cachedOfficialDatabase;
 
+    private JsonObject cachedUnofficialDatabase;
+    private String cachedUnofficialStamp;
+
     public DatabaseMetadataService(boolean isAgent) {
         // Read and cache official database
         cachedOfficialDatabase = new HashMap<>();
@@ -40,9 +51,7 @@ public class DatabaseMetadataService {
                 // Read official metadata database file (path may be overridden by system property `studio.db.official`)
                 String databasePath = System.getProperty(OFFICIAL_DB_PROP, System.getProperty("user.home") + OFFICIAL_DB_JSON_PATH);
                 JsonObject officialRoot;
-                try (FileReader databaseReader = new FileReader(databasePath)) {
-                    officialRoot = JsonParser.parseReader(databaseReader).getAsJsonObject();   // throws IllegalStateException
-                }
+                officialRoot = readDatabaseFile(databasePath);   // throws IllegalStateException
                 // Support newer file format which has an additional wrapper: { "code": "0.0", "response": { ...
                 final JsonObject packsRoot = (officialRoot.keySet().contains("response")) ? officialRoot.getAsJsonObject("response") : officialRoot;
                 if (packsRoot == null) {
@@ -69,13 +78,14 @@ public class DatabaseMetadataService {
             }
         }
         // Initialize empty unofficial database if needed
-        String databasePath = System.getProperty(UNOFFICIAL_DB_PROP, System.getProperty("user.home") + UNOFFICIAL_DB_JSON_PATH);
+        String databasePath = unofficialDatabasePath();
         File unofficialDatabase = new File(databasePath);
-        if (!unofficialDatabase.exists() || !unofficialDatabase.isFile()) {
+        if (!isAgent && unofficialDatabase.isFile()) {
+            this.setAsideIfUnreadable(unofficialDatabase);
+        }
+        if (!unofficialDatabase.isFile()) {
             try {
-                try (FileWriter fileWriter = new FileWriter(databasePath)) {
-                    fileWriter.write("{}");
-                }
+                writeDatabaseFile(databasePath, new JsonObject());
             } catch (IOException e) {
                 LOGGER.log(Level.SEVERE, "Failed to initialize unofficial metadata database", e);
                 throw new IllegalStateException("Failed to initialize unofficial metadata database");
@@ -84,6 +94,31 @@ public class DatabaseMetadataService {
             // Otherwise clear unofficial database from official packs metadata
             this.cleanUnofficialDatabase();
         }
+    }
+
+    /**
+     * Renames an unofficial database that cannot be parsed, so that an empty one takes its place.
+     *
+     * <p>It used to stop the application from starting at all. What it holds is mostly rebuilt from
+     * the library at the next listing, but not entirely, which is why it is kept and not deleted.
+     */
+    private void setAsideIfUnreadable(File database) {
+        try {
+            readDatabaseFile(database.getPath());
+        } catch (JsonParseException | IllegalStateException e) {
+            File aside = new File(database.getPath() + ".unreadable-" + System.currentTimeMillis());
+            LOGGER.log(Level.SEVERE, "Unofficial metadata database file is invalid. Keeping it as " + aside, e);
+            if (!database.renameTo(aside)) {
+                throw new IllegalStateException("Invalid unofficial metadata database file: " + database, e);
+            }
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Failed to read unofficial metadata database file", e);
+        }
+    }
+
+    private static String unofficialDatabasePath() {
+        // Path may be overridden by system property `studio.db.unofficial`
+        return System.getProperty(UNOFFICIAL_DB_PROP, System.getProperty("user.home") + UNOFFICIAL_DB_JSON_PATH);
     }
 
     public Optional<DatabasePackMetadata> getPackMetadata(String uuid) {
@@ -98,17 +133,23 @@ public class DatabaseMetadataService {
     public Optional<DatabasePackMetadata> getOfficialMetadata(String uuid) {
         LOGGER.fine("Fetching metadata from official database for pack: " + uuid);
         return Optional.ofNullable(cachedOfficialDatabase.get(uuid)).map(packMetadata -> {
-            // FIXME Handle multiple locales
-            JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
-            String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
-            JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
-            return new DatabasePackMetadata(
-                    uuid,
-                    localizedInfos.get("title").getAsString(),
-                    localizedInfos.get("description").getAsString(),
-                    THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
-                    true
-            );
+            try {
+                // FIXME Handle multiple locales
+                JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
+                String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
+                JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
+                return new DatabasePackMetadata(
+                        uuid,
+                        localizedInfos.get("title").getAsString(),
+                        localizedInfos.get("description").getAsString(),
+                        THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
+                        true
+                );
+            } catch (RuntimeException e) {
+                // The content is not ours. One incomplete entry must not hide every other pack.
+                LOGGER.log(Level.WARNING, "Incomplete official metadata for pack: " + uuid, e);
+                return null;
+            }
         });
     }
 
@@ -121,11 +162,7 @@ public class DatabaseMetadataService {
         LOGGER.fine("Fetching metadata from unofficial database for pack: " + uuid);
         // Fetch from unofficial metadata database file (path may be overridden by system property `studio.db.unofficial`)
         try {
-            String databasePath = System.getProperty(UNOFFICIAL_DB_PROP, System.getProperty("user.home") + UNOFFICIAL_DB_JSON_PATH);
-            JsonObject unofficialRoot;
-            try (FileReader databaseReader = new FileReader(databasePath)) {
-                unofficialRoot = JsonParser.parseReader(databaseReader).getAsJsonObject();
-            }
+            JsonObject unofficialRoot = readUnofficialDatabase();
             if (unofficialRoot.has(uuid)) {
                 JsonObject packMetadata = unofficialRoot.getAsJsonObject(uuid);
                 return Optional.of(new DatabasePackMetadata(
@@ -142,6 +179,8 @@ public class DatabaseMetadataService {
             // Only reachable since the reader is closed: the read did not complete, so there is no
             // metadata to return, exactly as when the file is missing.
             LOGGER.log(Level.SEVERE, "Failed to read unofficial metadata database file", e);
+        } catch (JsonParseException | IllegalStateException | ClassCastException | UnsupportedOperationException e) {
+            LOGGER.log(Level.SEVERE, "Unofficial metadata database file is invalid", e);
         }
 
         // Missing metadata
@@ -184,7 +223,6 @@ public class DatabaseMetadataService {
                     JsonObject tokenJson = JsonParser.parseReader(new JsonReader(bufferedReader)).getAsJsonObject();
                     token = tokenJson.getAsJsonObject("response").getAsJsonObject("token").get("server").getAsString();
                 }
-                LOGGER.fine("Guest token: " + token);
 
                 // Call service to fetch metadata for all packs
                 URL url = new URL(LUNII_PACKS_DATABASE_URL);
@@ -214,69 +252,79 @@ public class DatabaseMetadataService {
             } else {
                 LOGGER.log(Level.SEVERE, "Failed to fetch guest token. Status code: " + tokenStatusCode);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // Including an answer that is not the expected JSON, such as the page of a captive portal
             LOGGER.log(Level.SEVERE, "Failed to fetch official metadata database.", e);
         }
     }
 
     public void refreshUnofficialMetadata(DatabasePackMetadata meta) {
-        // Refresh unofficial database only if the pack isn't an official one
-        if (this.getOfficialMetadata(meta.getUuid()).isPresent()) {
-            return;
-        }
+        refreshUnofficialMetadata(Collections.singletonList(meta));
+    }
+
+    /** Replaces or adds the metadata of several packs, writing the file once, or not at all if nothing changed. */
+    public synchronized void refreshUnofficialMetadata(Collection<DatabasePackMetadata> packs) {
         // Update unofficial database
         try {
-            // Open database file
-            String databasePath = System.getProperty(UNOFFICIAL_DB_PROP, System.getProperty("user.home") + UNOFFICIAL_DB_JSON_PATH);
-            JsonObject unofficialRoot;
-            try (FileReader databaseReader = new FileReader(databasePath)) {
-                unofficialRoot = JsonParser.parseReader(databaseReader).getAsJsonObject();
+            JsonObject unofficialRoot = readUnofficialDatabase();
+            boolean changed = false;
+            for (DatabasePackMetadata meta : packs) {
+                // Refresh unofficial database only if the pack isn't an official one
+                if (this.isOfficialPack(meta.getUuid())) {
+                    continue;
+                }
+                JsonObject value = toJson(meta);
+                if (!value.equals(unofficialRoot.get(meta.getUuid()))) {
+                    unofficialRoot.add(meta.getUuid(), value);
+                    changed = true;
+                }
             }
-
-            // Replace or add pack metadata
-            JsonObject value = new JsonObject();
-            value.addProperty("uuid", meta.getUuid());
-            if (meta.getTitle() != null) {
-                value.addProperty("title", meta.getTitle());
+            if (changed) {
+                // Write database file
+                writeUnofficialDatabase(unofficialRoot);
             }
-            if (meta.getDescription() != null) {
-                value.addProperty("description", meta.getDescription());
-            }
-            if (meta.getThumbnail() != null) {
-                value.addProperty("image", meta.getThumbnail());
-            }
-            unofficialRoot.add(meta.getUuid(), value);
-
-            // Write database file
-            writeDatabaseFile(databasePath, unofficialRoot);
         } catch (FileNotFoundException e) {
             LOGGER.log(Level.SEVERE, "Missing unofficial metadata database file", e);
-        } catch (IOException e) {
+        } catch (IOException | JsonParseException | IllegalStateException e) {
             LOGGER.log(Level.SEVERE, "Failed to update unofficial metadata database file", e);
         }
     }
 
-    public void cleanUnofficialDatabase() {
+    private static JsonObject toJson(DatabasePackMetadata meta) {
+        JsonObject value = new JsonObject();
+        value.addProperty("uuid", meta.getUuid());
+        if (meta.getTitle() != null) {
+            value.addProperty("title", meta.getTitle());
+        }
+        if (meta.getDescription() != null) {
+            value.addProperty("description", meta.getDescription());
+        }
+        if (meta.getThumbnail() != null) {
+            value.addProperty("image", meta.getThumbnail());
+        }
+        return value;
+    }
+
+    public synchronized void cleanUnofficialDatabase() {
         LOGGER.fine("Cleaning unofficial database.");
         // Remove official packs from unofficial metadata database file
         try {
-            String databasePath = System.getProperty(UNOFFICIAL_DB_PROP, System.getProperty("user.home") + UNOFFICIAL_DB_JSON_PATH);
-            JsonObject unofficialRoot;
-            try (FileReader databaseReader = new FileReader(databasePath)) {
-                unofficialRoot = JsonParser.parseReader(databaseReader).getAsJsonObject();
-            }
+            JsonObject unofficialRoot = readUnofficialDatabase();
             List<String> toClean = new ArrayList<>();
             for (String uuid : unofficialRoot.keySet()) {
                 if (this.isOfficialPack(uuid)) {
                     toClean.add(uuid);
                 }
             }
+            if (toClean.isEmpty()) {
+                return;
+            }
             for (String uuid : toClean) {
                 unofficialRoot.remove(uuid);
             }
 
             // Write database file
-            writeDatabaseFile(databasePath, unofficialRoot);
+            writeUnofficialDatabase(unofficialRoot);
         } catch (FileNotFoundException e) {
             LOGGER.log(Level.SEVERE, "Missing unofficial metadata database file", e);
         } catch (IOException e) {
@@ -284,14 +332,89 @@ public class DatabaseMetadataService {
         }
     }
 
-    private synchronized void writeDatabaseFile(String databasePath, JsonObject json) throws IOException {
+    /**
+     * The unofficial database, parsed again only when the file has changed.
+     *
+     * <p>Every pack of a listing asks for its metadata, and the file holds the thumbnails of the
+     * whole library. The agent writes to it too, from another process, so the file remains the
+     * reference and what is kept in memory is only valid for the file it was read from.
+     *
+     * <p>Callers hold the lock, and write back what they modify.
+     */
+    private JsonObject readUnofficialDatabase() throws IOException {
+        File file = new File(unofficialDatabasePath());
+        if (cachedUnofficialDatabase == null || !cachedUnofficialStamp.equals(stamp(file))) {
+            cachedUnofficialDatabase = null;
+            // Observed first: a change made during the read is then seen the next time
+            String stamp = stamp(file);
+            JsonObject content = readDatabaseFile(file.getPath());
+            cachedUnofficialStamp = stamp;
+            cachedUnofficialDatabase = content;
+        }
+        return cachedUnofficialDatabase;
+    }
+
+    private void writeUnofficialDatabase(JsonObject content) throws IOException {
+        // Whatever happens next, the file is read again: the content was modified in place
+        cachedUnofficialDatabase = null;
+        writeDatabaseFile(unofficialDatabasePath(), content);
+        cachedUnofficialStamp = stamp(new File(unofficialDatabasePath()));
+        cachedUnofficialDatabase = content;
+    }
+
+    private static String stamp(File file) {
+        return file.getPath() + '|' + file.length() + '|' + file.lastModified();
+    }
+
+    /**
+     * Files are written in ASCII, so they read the same in any encoding. Those of earlier versions
+     * used the default encoding of the machine, which on Windows may not be UTF-8.
+     */
+    private static JsonObject readDatabaseFile(String databasePath) throws IOException {
+        File file = new File(databasePath);
+        if (!file.isFile()) {
+            throw new FileNotFoundException(databasePath);
+        }
+        byte[] bytes = Files.readAllBytes(file.toPath());
+        String content;
+        try {
+            content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            content = new String(bytes, Charset.defaultCharset());
+        }
+        return JsonParser.parseString(content).getAsJsonObject();
+    }
+
+    /**
+     * Written beside the file, then put in its place: neither a crash nor the other process ever
+     * sees half a database.
+     */
+    private static synchronized void writeDatabaseFile(String databasePath, JsonObject json) throws IOException {
         Gson gson = new GsonBuilder()
                 .setPrettyPrinting()
                 .create();
-        String jsonString = gson.toJson(json);
-        try (FileWriter fileWriter = new FileWriter(databasePath)) {
-            fileWriter.write(jsonString);
+        Path target = Paths.get(databasePath);
+        Path written = Paths.get(databasePath + ".new");
+        Files.write(written, escapeNonAscii(gson.toJson(json)).getBytes(StandardCharsets.US_ASCII));
+        try {
+            Files.move(written, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(written, target, StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    /** Characters outside ASCII only occur inside JSON strings, where an escape means the same. */
+    private static String escapeNonAscii(String json) {
+        StringBuilder escaped = new StringBuilder(json.length());
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (c < 0x80) {
+                escaped.append(c);
+            } else {
+                escaped.append(String.format("\\u%04x", (int) c));
+            }
+        }
+        return escaped.toString();
     }
 
 }

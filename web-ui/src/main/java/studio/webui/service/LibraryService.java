@@ -40,6 +40,7 @@ import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -142,6 +143,7 @@ public class LibraryService {
             return new JsonArray();
         } else {
             // First, refresh unofficial database with metadata from archive packs
+            List<DatabasePackMetadata> refreshed = new ArrayList<>();
             try (Stream<Path> paths = Files.walk(Paths.get(libraryPath()), 1)) {
                 paths
                         .filter(Files::isRegularFile)
@@ -156,18 +158,16 @@ public class LibraryService {
                             List<LibraryPack> packs = entry.getValue();
                             packs.sort((a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
                             LOGGER.debug("Refreshing metadata for pack `" + entry.getKey() + "` from file `" + packs.get(0).getPath() + "`");
-                            this.readPackFile(packs.get(0).getPath()).ifPresent(
-                                    meta -> databaseMetadataService.refreshUnofficialMetadata(
-                                            new DatabasePackMetadata(
-                                                    meta.getMetadata().getUuid(),
-                                                    meta.getMetadata().getTitle(),
-                                                    meta.getMetadata().getDescription(),
-                                                    Optional.ofNullable(meta.getMetadata().getThumbnail()).map(thumb -> "data:image/png;base64," + Base64.getEncoder().encodeToString(thumb)).orElse(null),
-                                                    false
-                                            )
-                                    )
-                            );
+                            StoryPackMetadata meta = packs.get(0).getMetadata();
+                            refreshed.add(new DatabasePackMetadata(
+                                    meta.getUuid(),
+                                    meta.getTitle(),
+                                    meta.getDescription(),
+                                    Optional.ofNullable(meta.getThumbnail()).map(thumb -> "data:image/png;base64," + Base64.getEncoder().encodeToString(thumb)).orElse(null),
+                                    false
+                            ));
                         });
+                databaseMetadataService.refreshUnofficialMetadata(refreshed);
             } catch (IOException e) {
                 LOGGER.error("Failed to read packs from local library", e);
                 throw new RuntimeException(e);
