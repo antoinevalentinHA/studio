@@ -29,9 +29,21 @@ import {
     LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT
 } from "../utils/storage";
 import {chooseDropAction, applyProvenanceVerdict} from "../utils/packs";
+import {movePack} from "../utils/order";
 import {verifyConversion} from "../services/library";
 
 import './PackLibrary.css';
+
+
+const packName = pack => pack.title && pack.title !== "MISSING_PACK_TITLE" ? pack.title : pack.uuid;
+
+// aria-disabled rather than disabled: a button that becomes unavailable while it is being used, such
+// as "move up" reaching the top, would otherwise lose the focus of the keyboard.
+const PackAction = ({icon, label, pack, unavailable, onClick}) =>
+    <button type="button" className="pack-action" title={label} aria-label={`${label} – ${pack}`}
+            aria-disabled={!!unavailable} onClick={unavailable ? undefined : onClick}>
+        <span className={`glyphicon glyphicon-${icon}`} aria-hidden="true"/>
+    </button>;
 
 
 class PackLibrary extends React.Component {
@@ -54,6 +66,7 @@ class PackLibrary extends React.Component {
             dragging: null,
             reordering: null,
             beforeReordering: null,
+            moving: false,
             allowEnrichedDialog: {
                 show: false,
                 data: null
@@ -89,6 +102,11 @@ class PackLibrary extends React.Component {
         }
         var data = JSON.parse(packData);
 
+        this.sendToDevice(data);
+    };
+
+    /** Sends a pack of the library to the device, converting it first if needed. */
+    sendToDevice = (data) => {
         const driverFormat = this.state.device.metadata.driver;
         // Which artefact goes to the device is decided in utils/packs. It compares no timestamps and
         // selects on more than format: nothing records which source a conversion output came from,
@@ -358,6 +376,18 @@ class PackLibrary extends React.Component {
         this.setState({showRemoveFromLibraryConfirmDialog: false});
     };
 
+    onCopyPackToLibrary = (pack) => () => {
+        this.props.addToLibrary(pack.uuid, this.state.device.metadata.driver, this.context);
+    };
+
+    /** The same as dragging the pack over its neighbour, for those who cannot drag. */
+    onMovePackOnDevice = (idx, offset) => () => {
+        const uuids = movePack(this.state.device.packs.map(p => p.uuid), idx, offset);
+        // One at a time: the device answers "busy" to a second operation
+        this.setState({moving: true});
+        this.props.reorderOnDevice(uuids).then(() => this.setState({moving: false}));
+    };
+
     isPackDraggable = (pack) => {
         return !pack.official;
     };
@@ -377,7 +407,8 @@ class PackLibrary extends React.Component {
         let storagePercentage = null;
         let storageStatus = null;
         if (this.state.device.metadata) {
-            storagePercentage = (100.00 * this.state.device.metadata.storage.taken / this.state.device.metadata.storage.size).toFixed(0) ;
+            // The size is 0 when it could not be read
+            storagePercentage = (100.00 * this.state.device.metadata.storage.taken / (this.state.device.metadata.storage.size || 1)).toFixed(0) ;
             if ( storagePercentage > 90 ) {
                 storageStatus = "critical";
             } else if (storagePercentage > 75 ) {
@@ -444,13 +475,17 @@ class PackLibrary extends React.Component {
                         <div><strong>{t('library.device.packs.length')}</strong> { this.state.device.packs.length || '-' }</div>
                         {this.state.device.metadata.error && <p><strong>DEVICE HAS ERRORS</strong></p>}
                         <div className="progress">
-                            <div className={`progress-bar ${storageStatus}`} role="progressbar" style={{width: storagePercentage}} aria-valuenow={this.state.device.metadata.storage.taken} aria-valuemin="0" aria-valuemax={this.state.device.metadata.storage.size}>{storagePercentage}</div>
+                            <div className={`progress-bar ${storageStatus}`} role="progressbar" aria-label={t('library.device.used')} style={{width: storagePercentage}} aria-valuenow={this.state.device.metadata.storage.taken} aria-valuemin="0" aria-valuemax={this.state.device.metadata.storage.size}>{storagePercentage}</div>
                         </div>
                     </div>
                     <div className={`device-dropzone ${this.state.dragging !== null ? 'highlighted-dropzone' : ''}`}
                          onDrop={this.onDropPackIntoDevice}
                          onDragOver={event => { event.preventDefault(); }}
                          onDragLeave={event => {
+                             // Nothing to put back unless a pack of the device is being dragged
+                             if (!this.state.beforeReordering) {
+                                 return;
+                             }
                              // Get the location of the dropzone
                              var rect = event.target.closest('.device-dropzone').getBoundingClientRect();
                              // Check whether the mouse coordinates are outside the dropzone rectangle
@@ -518,10 +553,12 @@ class PackLibrary extends React.Component {
                                         <span title={pack.uuid}>{pack.title && pack.title !== "MISSING_PACK_TITLE" ? pack.title : pack.uuid}</span>&nbsp;
                                     </div>
                                     <div className="pack-actions">
-                                        <button className="pack-action" onClick={this.onRemovePackFromDevice(pack.uuid)}>
-                                            <span className="glyphicon glyphicon-trash"
-                                                  title={t('library.device.removePack')} />
-                                        </button>
+                                        <PackAction icon="arrow-up" label={t('library.device.moveUp')} pack={packName(pack)}
+                                                    unavailable={this.state.moving || idx === 0} onClick={this.onMovePackOnDevice(idx, -1)}/>
+                                        <PackAction icon="arrow-down" label={t('library.device.moveDown')} pack={packName(pack)}
+                                                    unavailable={this.state.moving || idx === this.state.device.packs.length - 1} onClick={this.onMovePackOnDevice(idx, 1)}/>
+                                        <PackAction icon="copy" label={t('library.device.copyPack')} pack={packName(pack)} onClick={this.onCopyPackToLibrary(pack)}/>
+                                        <PackAction icon="trash" label={t('library.device.removePack')} pack={packName(pack)} onClick={this.onRemovePackFromDevice(pack.uuid)}/>
                                     </div>
                                 </div>
                             )}
@@ -535,7 +572,7 @@ class PackLibrary extends React.Component {
                         {this.state.library.metadata && <div><strong>{t('library.local.path')}</strong> {this.state.library.metadata.path}</div>}
                         <div><strong>{t('library.local.packs.length')}</strong> { this.state.library.packs.length || '-' }</div>
                         <input type="file" id="upload" style={{visibility: 'hidden', position: 'absolute'}} onChange={this.packAddFileSelected} />
-                        <span title={t('library.local.addPack')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showAddFileSelector}/>
+                        <button type="button" title={t('library.local.addPack')} aria-label={t('library.local.addPack')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showAddFileSelector}/>
                         <div className="editor-actions">
                             <p><button className="library-action" onClick={this.onCreateNewPackInEditor}>{t('library.local.empty.link1')}</button> <button className="library-action" onClick={this.onOpenSamplePackInEditor}>{t('library.local.empty.link2')}</button> {t('library.local.empty.suffix')}</p>
                         </div>
@@ -569,6 +606,10 @@ class PackLibrary extends React.Component {
                                             <img src={group.packs[0].image || defaultImage} alt="" width="128" height="128" draggable={false} />
                                             {group.packs[0].official && <div className="pack-ribbon"><span>{t('library.official')}</span></div>}
                                         </div>
+                                        {this.state.device.metadata && this.isPackDraggable(group.packs[0]) &&
+                                        <button type="button" className="btn btn-primary btn-sm" aria-label={`${t('library.local.sendToDevice')} – ${packName(group.packs[0])}`} onClick={() => this.sendToDevice(group)}>
+                                            {t('library.local.sendToDevice')}
+                                        </button>}
                                     </div>
                                     <div className="pack-right">
                                         {group.packs.map((p,idx) => {
@@ -582,17 +623,17 @@ class PackLibrary extends React.Component {
                                                 <div className="pack-version"><span>{`v${p.version}`}</span></div>
                                                 <div className="pack-actions">
                                                     {p.format !== 'archive' && <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'archive')}>
-                                                        <span role="img" aria-label="to archive" title={t('library.local.convertPackToArchive')}>&#10132;&#x1f5dc;</span>
+                                                        <span role="img" aria-label={t('library.local.convertPackToArchive')} title={t('library.local.convertPackToArchive')}>&#10132;&#x1f5dc;</span>
                                                     </button>}
                                                     {p.format === 'archive' && <>
                                                         <button className="pack-action" onClick={this.onEditLibraryPack(p)}>
                                                             <span className="glyphicon glyphicon-edit" title={t('library.local.editPack')} />
                                                         </button>
                                                         <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'raw')}>
-                                                            <span role="img" aria-label="to raw" title={t('library.local.convertPackToRaw')}>&#10132;&#x1f4e6;</span>
+                                                            <span role="img" aria-label={t('library.local.convertPackToRaw')} title={t('library.local.convertPackToRaw')}>&#10132;&#x1f4e6;</span>
                                                         </button>
                                                         <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'fs')}>
-                                                            <span role="img" aria-label="to fs" title={t('library.local.convertPackToFs')}>&#10132;&#x1f4c2;</span>
+                                                            <span role="img" aria-label={t('library.local.convertPackToFs')} title={t('library.local.convertPackToFs')}>&#10132;&#x1f4c2;</span>
                                                         </button>
                                                     </>}
                                                     <button className="pack-action" onClick={this.onRemovePackFromLibrary(p.path)}>

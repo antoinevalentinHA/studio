@@ -19,6 +19,8 @@ i18n
     // init i18next
     .init({
         fallbackLng: 'en',
+        // "fr-FR" is "fr" here: do not ask for a file that does not exist
+        load: 'languageOnly',
         backend: {
             loadPath: '/locales/{{lng}}/{{ns}}.json',
         },

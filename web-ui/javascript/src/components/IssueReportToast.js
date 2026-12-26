@@ -9,6 +9,8 @@ import PropTypes from "prop-types";
 import {withTranslation} from "react-i18next";
 import {connect} from "react-redux";
 
+import {displayedLanguage} from "../utils/language";
+
 
 const bugReportTemplate = {
     en: `
@@ -131,16 +133,17 @@ class IssueReportToast extends React.Component {
 
     render() {
         const { t, i18n } = this.props;
+        const language = displayedLanguage(i18n.language);
 
         // Fill environment and error log
         let errorLog = (this.props.error && '> ' + encodeURIComponent(this.props.error.message).replace(/(?:(\r\n|\r|\n)\t?|\t)/g, '%0a')) || '';
-        let body = encodeURIComponent(bugReportTemplate[i18n.language])
+        let body = encodeURIComponent(bugReportTemplate[language])
             .replace(/__ISSUE_LOG/g, errorLog)
             .replace(/__OS/g, encodeURIComponent(window.navigator.platform))
             .replace(/__BROWSER/g, encodeURIComponent(window.navigator.userAgent))
             .replace(/__APP_VERSION/g, this.props.evergreen.version || 'Unknown');
 
-        this.url = `https://github.com/antoinevalentinHA/studio/issues/new?template=bug_report_${i18n.language}.md&body=${body}`;
+        this.url = `https://github.com/antoinevalentinHA/studio/issues/new?template=bug_report_${language}.md&body=${body}`;
 
         return (
             <>
