@@ -10,8 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import studio.driver.event.TransferProgressListener;
-import studio.driver.model.TransferStatus;
+import studio.driver.StoryTellerException;
 import studio.driver.model.fs.PartitionCheck;
 
 import java.io.ByteArrayOutputStream;
@@ -194,24 +193,23 @@ class PartitionCheckTest {
     @Test
     @DisplayName("the folder of a transfer in progress is not a leftover")
     void transferInProgress() throws IOException {
+        // The index is written last: at that moment the folder is complete, and still not referenced
         List<List<String>> seen = new ArrayList<>();
-        List<Throwable> refusals = new ArrayList<>();
-        String name = driver.computePackFolderName(PACK.toString());
-        driver.uploadPack(PACK.toString(), sourcePack().toString(), new TransferProgressListener() {
-            @Override
-            public void onProgress(TransferStatus status) {
-                seen.add(leftovers());
-                driver.setAside(name, computer.resolve("stolen")).whenComplete((ok, e) -> refusals.add(e)).exceptionally(e -> null).join();
-            }
+        PackIndexWriter real = new TemporaryFilePackIndexWriter();
+        FsStoryTellerAsyncDriver[] uploading = new FsStoryTellerAsyncDriver[1];
+        uploading[0] = DriverTestSupport.pluggedDriverMountedOn(partition, (path, uuids) -> {
+            String name = driver.computePackFolderName(PACK.toString());
+            assertEquals(List.of(name), uploading[0].getUnreferencedPackContentFolders().join());
+            seen.add(uploading[0].checkPartitionNow().getLeftovers().stream()
+                    .map(PartitionCheck.Leftover::getName).collect(Collectors.toList()));
+            assertThrows(StoryTellerException.class,
+                    () -> uploading[0].setAsideNow(name, computer.resolve("stolen")));
+            real.write(path, uuids);
+        });
 
-            @Override
-            public void onComplete(TransferStatus status) {
-            }
-        }).join();
+        uploading[0].uploadPack(PACK.toString(), sourcePack().toString(), null).join();
 
-        assertFalse(seen.isEmpty(), "the listener was called while copying");
-        assertTrue(seen.stream().allMatch(List::isEmpty));
-        assertTrue(refusals.stream().allMatch(e -> e != null));
+        assertEquals(List.of(List.of()), seen);
         assertEquals(Arrays.asList(OTHER, PACK), index());
         assertTrue(leftovers().isEmpty());
     }

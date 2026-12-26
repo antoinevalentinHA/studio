@@ -430,30 +430,33 @@ public class FsStoryTellerAsyncDriver {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
-        return CompletableFuture.supplyAsync(() -> {
-            synchronized (PACK_INDEX_LOCK) {
-                List<UUID> packUUIDs = readPackIndexNow();
-                Path root = Paths.get(this.partitionMountPoint);
-                List<PartitionCheck.Leftover> leftovers = new ArrayList<>();
-                for (String name : unreferencedFolders(packUUIDs)) {
-                    Path folder = root.resolve(CONTENT_FOLDER).resolve(name);
-                    if (!FOLDERS_IN_PROGRESS.contains(folder)) {
-                        leftovers.add(new PartitionCheck.Leftover(name, org.apache.commons.io.FileUtils.sizeOfDirectory(folder.toFile()), false));
-                    }
+        return CompletableFuture.supplyAsync(this::checkPartitionNow);
+    }
+
+    /** The check itself. Package-private: a test runs it at a precise moment of an upload. */
+    PartitionCheck checkPartitionNow() {
+        synchronized (PACK_INDEX_LOCK) {
+            List<UUID> packUUIDs = readPackIndexNow();
+            Path root = Paths.get(this.partitionMountPoint);
+            List<PartitionCheck.Leftover> leftovers = new ArrayList<>();
+            for (String name : unreferencedFolders(packUUIDs)) {
+                Path folder = root.resolve(CONTENT_FOLDER).resolve(name);
+                if (!FOLDERS_IN_PROGRESS.contains(folder)) {
+                    leftovers.add(new PartitionCheck.Leftover(name, org.apache.commons.io.FileUtils.sizeOfDirectory(folder.toFile()), false));
                 }
-                Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
-                if (Files.isRegularFile(temporaryIndex)) {
-                    leftovers.add(new PartitionCheck.Leftover(TEMPORARY_INDEX_FILENAME, temporaryIndex.toFile().length(), true));
-                }
-                List<UUID> missing = new ArrayList<>();
-                for (UUID uuid : packUUIDs) {
-                    if (!Files.isDirectory(root.resolve(CONTENT_FOLDER).resolve(computePackFolderName(uuid.toString())))) {
-                        missing.add(uuid);
-                    }
-                }
-                return new PartitionCheck(leftovers, missing);
             }
-        });
+            Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
+            if (Files.isRegularFile(temporaryIndex)) {
+                leftovers.add(new PartitionCheck.Leftover(TEMPORARY_INDEX_FILENAME, temporaryIndex.toFile().length(), true));
+            }
+            List<UUID> missing = new ArrayList<>();
+            for (UUID uuid : packUUIDs) {
+                if (!Files.isDirectory(root.resolve(CONTENT_FOLDER).resolve(computePackFolderName(uuid.toString())))) {
+                    missing.add(uuid);
+                }
+            }
+            return new PartitionCheck(leftovers, missing);
+        }
     }
 
     /**
@@ -471,40 +474,41 @@ public class FsStoryTellerAsyncDriver {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
-        return CompletableFuture.supplyAsync(() -> {
-            synchronized (PACK_INDEX_LOCK) {
-                Path root = Paths.get(this.partitionMountPoint);
-                boolean index = TEMPORARY_INDEX_FILENAME.equals(name);
-                Path source = index ? root.resolve(name) : root.resolve(CONTENT_FOLDER).resolve(name);
-                // The name must be one found now: the index may have changed since the check
-                boolean leftover = index
-                        ? Files.isRegularFile(source)
-                        : unreferencedFolders(readPackIndexNow()).contains(name) && !FOLDERS_IN_PROGRESS.contains(source);
-                if (!leftover) {
-                    throw new StoryTellerException("Not a leftover of this device: " + name);
-                }
-                try {
-                    Files.createDirectories(destination.getParent());
-                    Files.createDirectory(destination);
-                    try {
-                        Path copy = destination.resolve(name);
-                        copyAndCompare(source, copy);
-                    } catch (IOException | RuntimeException e) {
-                        removeOwnFolder(destination.toFile(), e);
-                        throw e;
-                    }
-                    if (index) {
-                        Files.delete(source);
-                    } else {
-                        org.apache.commons.io.FileUtils.deleteDirectory(source.toFile());
-                    }
-                    LOGGER.info("Moved " + source + " to " + destination);
-                    return null;
-                } catch (IOException e) {
-                    throw new StoryTellerException("Failed to set aside " + name, e);
-                }
+        return CompletableFuture.runAsync(() -> setAsideNow(name, destination));
+    }
+
+    void setAsideNow(String name, Path destination) {
+        synchronized (PACK_INDEX_LOCK) {
+            Path root = Paths.get(this.partitionMountPoint);
+            boolean index = TEMPORARY_INDEX_FILENAME.equals(name);
+            Path source = index ? root.resolve(name) : root.resolve(CONTENT_FOLDER).resolve(name);
+            // The name must be one found now: the index may have changed since the check
+            boolean leftover = index
+                    ? Files.isRegularFile(source)
+                    : unreferencedFolders(readPackIndexNow()).contains(name) && !FOLDERS_IN_PROGRESS.contains(source);
+            if (!leftover) {
+                throw new StoryTellerException("Not a leftover of this device: " + name);
             }
-        });
+            try {
+                Files.createDirectories(destination.getParent());
+                Files.createDirectory(destination);
+                try {
+                    Path copy = destination.resolve(name);
+                    copyAndCompare(source, copy);
+                } catch (IOException | RuntimeException e) {
+                    removeOwnFolder(destination.toFile(), e);
+                    throw e;
+                }
+                if (index) {
+                    Files.delete(source);
+                } else {
+                    org.apache.commons.io.FileUtils.deleteDirectory(source.toFile());
+                }
+                LOGGER.info("Moved " + source + " to " + destination);
+            } catch (IOException e) {
+                throw new StoryTellerException("Failed to set aside " + name, e);
+            }
+        }
     }
 
     private void copyAndCompare(Path source, Path copy) throws IOException {
