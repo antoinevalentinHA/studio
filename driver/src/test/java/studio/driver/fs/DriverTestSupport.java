@@ -71,6 +71,7 @@ final class DriverTestSupport {
     static FsStoryTellerAsyncDriver pluggedDriverMountedOn(Path partitionRoot, PackIndexWriter packIndexWriter) {
         FsStoryTellerAsyncDriver driver = driverMountedOn(partitionRoot, packIndexWriter);
         setField(driver, "device", newInertDevice());
+        setField(driver, "listeners", new java.util.ArrayList<>());
         return driver;
     }
 

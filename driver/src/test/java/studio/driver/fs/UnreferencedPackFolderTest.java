@@ -400,8 +400,9 @@ class UnreferencedPackFolderTest {
         @Test
         @DisplayName("with no device plugged the call is refused like every other driver call")
         void noDevicePlugged() throws IOException {
-            FsStoryTellerAsyncDriver driver = DriverTestSupport.driverMountedOn(partition);
+            FsStoryTellerAsyncDriver driver = driver();
             writeIndexFile(PACK_A);
+            driver.handleDeviceUnplugged(null);
 
             Throwable raised = assertThrows(Throwable.class, () -> unreferenced(driver));
 

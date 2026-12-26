@@ -21,6 +21,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class RawStoryTellerAsyncDriver {
@@ -42,23 +43,28 @@ public class RawStoryTellerAsyncDriver {
     public RawStoryTellerAsyncDriver() {
         // Initialize libusb, handle and propagate hotplug events
         LOGGER.fine("Registering hotplug listener");
-        LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_1, new DeviceHotplugEventListener() {
-                    @Override
-                    public void onDevicePlugged(Device device) {
-                        // Update device reference
-                        RawStoryTellerAsyncDriver.this.device = device;
-                        // Notify listeners
-                        RawStoryTellerAsyncDriver.this.listeners.forEach(listener -> listener.onDevicePlugged(device));
+        try {
+            LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_1, new DeviceHotplugEventListener() {
+                        @Override
+                        public void onDevicePlugged(Device device) {
+                            // Update device reference
+                            RawStoryTellerAsyncDriver.this.device = device;
+                            // Notify listeners
+                            RawStoryTellerAsyncDriver.this.listeners.forEach(listener -> listener.onDevicePlugged(device));
+                        }
+                        @Override
+                        public void onDeviceUnplugged(Device device) {
+                            // Update device reference
+                            RawStoryTellerAsyncDriver.this.device = null;
+                            // Notify listeners
+                            RawStoryTellerAsyncDriver.this.listeners.forEach(listener -> listener.onDeviceUnplugged(device));
+                        }
                     }
-                    @Override
-                    public void onDeviceUnplugged(Device device) {
-                        // Update device reference
-                        RawStoryTellerAsyncDriver.this.device = null;
-                        // Notify listeners
-                        RawStoryTellerAsyncDriver.this.listeners.forEach(listener -> listener.onDeviceUnplugged(device));
-                    }
-                }
-        );
+            );
+        } catch (StoryTellerException e) {
+            // These devices are only reachable through USB: without it there is nothing to detect
+            LOGGER.log(Level.WARNING, "USB is not available; devices with firmware 1.x cannot be used", e);
+        }
     }
 
 

@@ -9,6 +9,7 @@ package studio.driver;
 import org.usb4java.Context;
 import org.usb4java.LibUsb;
 import org.usb4java.LibUsbException;
+import org.usb4java.LoaderException;
 import studio.driver.event.DeviceHotplugEventListener;
 
 import java.util.ArrayList;
@@ -79,6 +80,7 @@ public class LibUsbDetectionHelper {
      *
      * @param deviceVersion The version of the device to detect
      * @param listener A hotplug listener
+     * @throws StoryTellerException if libusb cannot be used on this computer
      */
     public static void initializeLibUsb(DeviceVersion deviceVersion, DeviceHotplugEventListener listener) {
         synchronized (LOCK) {
@@ -94,8 +96,16 @@ public class LibUsbDetectionHelper {
         }
 
         LOGGER.info("Initializing libusb...");
-        Context newContext = environment.createContext();
-        int result = environment.init(newContext);
+        Context newContext;
+        int result;
+        try {
+            newContext = environment.createContext();
+            result = environment.init(newContext);
+        } catch (LinkageError | LoaderException e) {
+            // No native library for this platform, or one that does not load. It is not a reason to
+            // prevent the whole application from starting: the caller decides what it can do without.
+            throw new StoryTellerException("libusb is not available on this platform.", e);
+        }
         if (result != LibUsb.SUCCESS) {
             // Nothing has been started yet, so there is nothing to unwind: the context stays null and
             // a later call can try again from a clean state.

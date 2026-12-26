@@ -16,6 +16,7 @@ import studio.core.v1.model.metadata.StoryPackMetadata;
 import studio.core.v1.reader.binary.BinaryStoryPackReader;
 import studio.metadata.DatabaseMetadataService;
 import studio.webui.service.IStoryTellerService;
+import studio.webui.service.TransferTracker;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -36,13 +37,13 @@ public class MockStoryTellerService implements IStoryTellerService {
 
     private final Logger LOGGER = LoggerFactory.getLogger(MockStoryTellerService.class);
 
-    private final EventBus eventBus;
+    private final TransferTracker transfers;
 
     private final DatabaseMetadataService databaseMetadataService;
 
 
     public MockStoryTellerService(EventBus eventBus, DatabaseMetadataService databaseMetadataService) {
-        this.eventBus = eventBus;
+        this.transfers = new TransferTracker(eventBus);
         this.databaseMetadataService = databaseMetadataService;
 
         LOGGER.info("Setting up mocked story teller service");
@@ -140,7 +141,7 @@ public class MockStoryTellerService implements IStoryTellerService {
         if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
             return CompletableFuture.completedFuture(Optional.empty());
         } else {
-            String transferId = UUID.randomUUID().toString();
+            String transferId = transfers.start();
             // Perform transfer asynchronously, and send events on eventbus to monitor progress and end of transfer
             Timer timer = new Timer();
             timer.schedule(new TimerTask() {
@@ -149,8 +150,7 @@ public class MockStoryTellerService implements IStoryTellerService {
                     // Make sure the device does not already contain this pack
                     File destFile = new File(devicePath() + "/" + uuid + ".pack");
                     if (destFile.exists()) {
-                        LOGGER.error("Cannot add pack to mocked device because the folder already contains this pack");
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, new IOException("Cannot add pack to mocked device because the folder already contains this pack"));
                         return;
                     }
                     try (
@@ -164,22 +164,22 @@ public class MockStoryTellerService implements IStoryTellerService {
                         while ((n = input.read(buffer)) != -1) {
                             output.write(buffer, 0, n);
                             count += n;
-                            // Send events on eventbus to monitor progress
                             double p = count / (double) fileSize;
                             LOGGER.debug("Pack copy progress... " + count + " / " + fileSize + " (" + p + ")");
-                            eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
+                            transfers.progress(transferId, p);
                         }
-                        // Send event on eventbus to signal end of transfer
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
+                        transfers.done(transferId, null);
                     } catch (IOException e) {
-                        LOGGER.error("Failed to add pack to mocked device", e);
-                        // Send event on eventbus to signal transfer failure
-                        eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, e);
                     }
                 }
             }, 1000);
             return CompletableFuture.completedFuture(Optional.of(transferId));
         }
+    }
+
+    public JsonObject transferState(String transferId) {
+        return transfers.state(transferId);
     }
 
     public CompletableFuture<Boolean> deletePack(String uuid) {
@@ -215,7 +215,7 @@ public class MockStoryTellerService implements IStoryTellerService {
         if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
             return CompletableFuture.completedFuture(Optional.empty());
         } else {
-            String transferId = UUID.randomUUID().toString();
+            String transferId = transfers.start();
             // Perform transfer asynchronously, and send events on eventbus to monitor progress and end of transfer
             Timer timer = new Timer();
             timer.schedule(new TimerTask() {
@@ -225,8 +225,7 @@ public class MockStoryTellerService implements IStoryTellerService {
                     if (packFile.exists()) {
                         // Check that the destination is available
                         if (destFile.exists()) {
-                            LOGGER.error("Cannot extract pack from mocked device because the destination file already exists");
-                            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, new IOException("Cannot extract pack from mocked device because the destination file already exists"));
                             return;
                         }
                         try (
@@ -240,21 +239,16 @@ public class MockStoryTellerService implements IStoryTellerService {
                             while ((n = input.read(buffer)) != -1) {
                                 output.write(buffer, 0, n);
                                 count += n;
-                                // Send events on eventbus to monitor progress
                                 double p = count / (double) fileSize;
                                 LOGGER.debug("Pack copy progress... " + count + " / " + fileSize + " (" + p + ")");
-                                eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
+                                transfers.progress(transferId, p);
                             }
-                            // Send event on eventbus to signal end of transfer
-                            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
+                            transfers.done(transferId, null);
                         } catch (IOException e) {
-                            LOGGER.error("Failed to extract pack from mocked device", e);
-                            // Send event on eventbus to signal transfer failure
-                            eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, e);
                         }
                     } else {
-                        LOGGER.error("Cannot extract pack from mocked device because it is not in the folder");
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, new IOException("Cannot extract pack from mocked device because it is not in the folder"));
                     }
                 }
             }, 1000);
@@ -280,6 +274,16 @@ public class MockStoryTellerService implements IStoryTellerService {
                         .put("official", metadata.isOfficial())
                 )
                 .orElse(json);
+    }
+
+    public CompletableFuture<JsonObject> check() {
+        return CompletableFuture.completedFuture(new JsonObject()
+                .put("leftovers", new JsonArray())
+                .put("missing", new JsonArray()));
+    }
+
+    public CompletableFuture<String> setAside(String name) {
+        return CompletableFuture.failedFuture(new IOException("Not a leftover of this device: " + name));
     }
 
     public CompletableFuture<Void> dump(String outputPath) {
