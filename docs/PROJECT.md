@@ -40,6 +40,7 @@ From the issues opened upstream, where most of the users are, grouped by what th
 | Port 8080 taken | `studio.port` |
 | Slow library | Metadata read once: 100 packs in 0.06 s instead of 6 |
 | Failed transfers | Cleaned up and explained. What remains when the device is unplugged can be moved away |
+| Lost list of packs | A copy is kept on the computer before each change |
 | Conversions that never end | They end, with a reason |
 
 Decisions
@@ -75,10 +76,9 @@ In order of value to users:
 
 1. **Field sessions with the next version**, on both generations: transfer, interruption on purpose, device
    check, and Apple Silicon. A release that is no longer a pre-release depends on it.
-2. **A copy of the index on the computer** before each change. The list of packs exists nowhere else.
-3. **Refreshing the list of official packs.** It is downloaded once and never again, so newer packs have no name.
-4. **Tests for the editor**: open, change, save, reopen, compare. Then the frontend toolchain, then React.
-5. **The editor without a mouse**, starting with a list view of the diagram.
-6. **More languages.** A test already checks that translations are complete. It takes a native speaker to
+2. **Refreshing the list of official packs.** It is downloaded once and never again, so newer packs have no name.
+3. **Tests for the editor**: open, change, save, reopen, compare. Then the frontend toolchain, then React.
+4. **The editor without a mouse**, starting with a list view of the diagram.
+5. **More languages.** A test already checks that translations are complete. It takes a native speaker to
    review each one.
-7. **Signed archives**, if someone can pay for the certificates.
+6. **Signed archives**, if someone can pay for the certificates.

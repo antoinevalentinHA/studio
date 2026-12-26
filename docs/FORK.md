@@ -72,6 +72,7 @@ and is maintained independently. The changes below are grouped by area; `git log
 - A transfer that fails removes what it had written, and the page says why it failed.
 - What the device holds and its index does not account for is shown, and can be moved to the
   computer. It is never just deleted.
+- The index of a device is copied to the computer before each change.
 - A conversion always ends, with a result or a reason. The metadata database is written atomically,
   and a damaged one is set aside instead of preventing STUdio from starting.
 

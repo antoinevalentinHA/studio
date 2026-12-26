@@ -43,6 +43,9 @@ fermez la fenêtre du script.
 Vos packs sont dans le dossier `.studio/library` de votre dossier personnel. Pour mettre à jour,
 décompressez la nouvelle version ailleurs : ils ne bougent pas.
 
+Avant de modifier la liste des packs d'un appareil, STUdio en garde une copie dans `.studio/backup/index`.
+Pour rétablir une liste, copiez son fichier à la racine de l'appareil sous le nom `.pi`.
+
 ### En cas de problème
 
 | Ce qui se passe | Que faire |

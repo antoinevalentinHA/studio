@@ -40,6 +40,9 @@ window of the script.
 Your packs are in the `.studio/library` folder of your home folder. Updating means unzipping the new
 version somewhere else: they stay where they are.
 
+Before changing the list of packs of a device, STUdio keeps a copy of it in `.studio/backup/index`. To
+put a list back, copy its file to the root of the device under the name `.pi`.
+
 ### If something goes wrong
 
 | What happens | What to do |
