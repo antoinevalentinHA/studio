@@ -66,6 +66,10 @@ public class FsStoryTellerAsyncDriver {
     /** Held from reading the index to replacing it, so that no change is made to an outdated copy. */
     private static final Object PACK_INDEX_LOCK = new Object();
 
+    /** Set to {@code partition} to detect devices without USB. That is also the fallback without libusb. */
+    public static final String DETECTION_PROP = "studio.detection";
+    private static final String DETECTION_BY_PARTITION = "partition";
+
 
     public FsStoryTellerAsyncDriver() {
         this(DevicePartitionLocator.forDeviceMetadataFile(DEVICE_METADATA_FILENAME));
@@ -78,20 +82,46 @@ public class FsStoryTellerAsyncDriver {
     FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator, PackIndexWriter packIndexWriter) {
         this.partitionLocator = partitionLocator;
         this.packIndexWriter = packIndexWriter;
+        if (DETECTION_BY_PARTITION.equalsIgnoreCase(System.getProperty(DETECTION_PROP))) {
+            LOGGER.info("Devices are detected by their partition, as requested by " + DETECTION_PROP);
+            watchPartitions();
+            return;
+        }
         // Initialize libusb, handle and propagate hotplug events
         LOGGER.fine("Registering hotplug listener");
-        LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_2, new DeviceHotplugEventListener() {
-                    @Override
-                    public void onDevicePlugged(Device device) {
-                        FsStoryTellerAsyncDriver.this.handleDevicePlugged(device);
-                    }
+        try {
+            LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_2, new DeviceHotplugEventListener() {
+                        @Override
+                        public void onDevicePlugged(Device device) {
+                            FsStoryTellerAsyncDriver.this.handleDevicePlugged(device);
+                        }
 
-                    @Override
-                    public void onDeviceUnplugged(Device device) {
-                        FsStoryTellerAsyncDriver.this.handleDeviceUnplugged(device);
+                        @Override
+                        public void onDeviceUnplugged(Device device) {
+                            FsStoryTellerAsyncDriver.this.handleDeviceUnplugged(device);
+                        }
                     }
-                }
-        );
+            );
+        } catch (StoryTellerException e) {
+            LOGGER.log(Level.WARNING, "USB is not available; devices are detected by their partition instead", e);
+            watchPartitions();
+        }
+    }
+
+    private void watchPartitions() {
+        // Both files, not only the metadata: this looks at every volume of the computer, all the time
+        new PartitionWatcher(DeviceUtils::listMountPoints,
+                path -> new File(path, DEVICE_METADATA_FILENAME).isFile() && new File(path, PACK_INDEX_FILENAME).isFile(),
+                this::handlePartitionMounted,
+                () -> handleDeviceUnplugged(null)
+        ).start();
+    }
+
+    /** A device known by its partition alone. There is no USB device then, and none is needed. */
+    void handlePartitionMounted(String mountPoint) {
+        this.partitionMountPoint = mountPoint;
+        LOGGER.info("Device ready on " + mountPoint);
+        this.listeners.forEach(listener -> listener.onDevicePlugged(null));
     }
 
     /**
@@ -147,14 +177,14 @@ public class FsStoryTellerAsyncDriver {
 
     public void registerDeviceListener(DeviceHotplugEventListener listener) {
         this.listeners.add(listener);
-        if (this.device != null) {
+        if (this.partitionMountPoint != null) {
             listener.onDevicePlugged(this.device);
         }
     }
 
 
     public CompletableFuture<FsDeviceInfos> getDeviceInfos() {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
         FsDeviceInfos infos = new FsDeviceInfos();
@@ -297,7 +327,7 @@ public class FsStoryTellerAsyncDriver {
 
 
     public CompletableFuture<List<FsStoryPackInfos>> getPacksList() {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -380,7 +410,7 @@ public class FsStoryTellerAsyncDriver {
      *         {@code .content} directory at all — never a partial answer standing in for a failure.
      */
     public CompletableFuture<List<String>> getUnreferencedPackContentFolders() {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -426,7 +456,7 @@ public class FsStoryTellerAsyncDriver {
      * another tool. Nothing is done about them until someone asks, with {@link #setAside}.
      */
     public CompletableFuture<PartitionCheck> checkPartition() {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -470,7 +500,7 @@ public class FsStoryTellerAsyncDriver {
      * @param destination a folder of the computer that does not exist yet
      */
     public CompletableFuture<Void> setAside(String name, Path destination) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -569,7 +599,7 @@ public class FsStoryTellerAsyncDriver {
 
 
     public CompletableFuture<Boolean> reorderPacks(List<String> uuids) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -594,7 +624,7 @@ public class FsStoryTellerAsyncDriver {
     }
 
     public CompletableFuture<Boolean> deletePack(String uuid) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -645,7 +675,7 @@ public class FsStoryTellerAsyncDriver {
 
 
     public CompletableFuture<TransferStatus> downloadPack(String uuid, String outputPath, TransferProgressListener listener) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -688,7 +718,7 @@ public class FsStoryTellerAsyncDriver {
     }
 
     public CompletableFuture<TransferStatus> uploadPack(String uuid, String inputPath, TransferProgressListener listener) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 

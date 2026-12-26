@@ -86,6 +86,20 @@ compared with the original, and only then is the original removed from the card.
 
 Use the operational protocol in `FIELD-VALIDATION.md` if you are writing to a real device.
 
+## Detection without USB access
+
+STUdio normally learns through USB that a device was plugged in. Where that does not work, it looks
+for the partition of the device among the mounted volumes instead. This happens by itself when no USB
+library exists for the computer, which is the case for a native Java on Apple Silicon. It can also be
+requested, if a device whose volume is mounted is not detected, by adding this Java option to the
+launcher script:
+
+```
+-Dstudio.detection=partition
+```
+
+Devices with firmware 1.x have no such partition and still need USB.
+
 ## Limitations
 
 - **No crash-safety is claimed or proven.** The improvements above concern ordinary failures —
