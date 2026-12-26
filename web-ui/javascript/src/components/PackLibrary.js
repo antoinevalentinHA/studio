@@ -23,27 +23,17 @@ import {
     actionLoadSampleInEditor,
     setAllowEnriched
 } from "../actions";
+import {movePack} from "../utils/order";
+import PackAction, {packName} from "./PackAction";
 import {AppContext} from "../AppContext";
 import Modal from "./Modal";
 import {
     LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT
 } from "../utils/storage";
 import {chooseDropAction, applyProvenanceVerdict} from "../utils/packs";
-import {movePack} from "../utils/order";
 import {verifyConversion} from "../services/library";
 
 import './PackLibrary.css';
-
-
-const packName = pack => pack.title && pack.title !== "MISSING_PACK_TITLE" ? pack.title : pack.uuid;
-
-// aria-disabled rather than disabled: a button that becomes unavailable while it is being used, such
-// as "move up" reaching the top, would otherwise lose the focus of the keyboard.
-const PackAction = ({icon, label, pack, unavailable, onClick}) =>
-    <button type="button" className="pack-action" title={label} aria-label={`${label} – ${pack}`}
-            aria-disabled={!!unavailable} onClick={unavailable ? undefined : onClick}>
-        <span className={`glyphicon glyphicon-${icon}`} aria-hidden="true"/>
-    </button>;
 
 
 class PackLibrary extends React.Component {
