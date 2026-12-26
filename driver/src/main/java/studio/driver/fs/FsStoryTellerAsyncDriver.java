@@ -66,7 +66,8 @@ public class FsStoryTellerAsyncDriver {
     }
 
     FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator) {
-        this(partitionLocator, new TemporaryFilePackIndexWriter());
+        this(partitionLocator, new BackedUpPackIndexWriter(new TemporaryFilePackIndexWriter(),
+                Paths.get(System.getProperty("user.home"), ".studio", "backup", "index")));
     }
 
     FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator, PackIndexWriter packIndexWriter) {
