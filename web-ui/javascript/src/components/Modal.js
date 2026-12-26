@@ -19,9 +19,13 @@ class Modal extends React.Component {
         // focused rather than its first button, which may be the one that deletes something.
         this.openedFrom = document.activeElement;
         this.dialog.current.focus();
+        // On the document, not on the dialog: the focus leaves it when the button that has it goes
+        // away, as in a list whose items are dealt with one by one
+        document.addEventListener('keydown', this.onKeyDown);
     }
 
     componentWillUnmount() {
+        document.removeEventListener('keydown', this.onKeyDown);
         if (this.openedFrom && document.contains(this.openedFrom)) {
             this.openedFrom.focus();
         }
@@ -37,8 +41,9 @@ class Modal extends React.Component {
                 .filter(control => !control.disabled);
             const first = controls[0];
             const last = controls[controls.length - 1];
+            // Including on the dialog itself, where the focus is at first
             const outside = !controls.includes(document.activeElement);
-            if (event.shiftKey ? outside || document.activeElement === first : document.activeElement === last) {
+            if (event.shiftKey ? outside || document.activeElement === first : outside || document.activeElement === last) {
                 event.preventDefault();
                 (event.shiftKey ? last : first).focus();
             }
@@ -52,7 +57,7 @@ class Modal extends React.Component {
         }
         return (
             <div className={classes} id={`modal-${this.props.id}`} tabIndex="-1" role="dialog" aria-modal="true"
-                 aria-labelledby={`modal-${this.props.id}-title`} ref={this.dialog} onKeyDown={this.onKeyDown}>
+                 aria-labelledby={`modal-${this.props.id}-title`} ref={this.dialog}>
                 <div className="modal-dialog modal-dialog-centered" role="document">
                     <div className="modal-content">
                         <div className="modal-header">
