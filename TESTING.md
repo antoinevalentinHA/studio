@@ -103,6 +103,7 @@ counts.
 | `.pi` framing, orphan index entries, stream ownership on reads | `ReadPathHardeningTest` | **specifications**, not characterization: what the read path must guarantee |
 | Write path: index rewrite, upload ordering, retry, delete ordering, free-space estimate | `WritePathCharacterizationTest` | mostly characterization, a few converted specifications — W5 (retry) and parts of W3 and W7 are now specifications; runs on the runner's temporary directory, NTFS on Windows; 5 cases Windows-only |
 | A pre-existing `.content/<pack>` is refused, never merged into | `UploadDestinationOwnershipTest` | **specifications** — the general ownership rule, on a folder planted by hand |
+| What a failed transfer leaves behind, in both directions | `FailedTransferCleanupTest` | **specifications** — the operation removes the folder it created itself, and only that one; one symbolic-link case is skipped on Windows |
 | Folders under `.content` that `.pi` does not reference | `UnreferencedPackFolderTest` | **specifications** — read-only: reporting one must leave the index, the folders and the listing untouched, and says nothing about where they came from |
 | Same, on FAT32, plus what a pack costs in allocated space | `Fat32WritePathCharacterizationTest` | opt-in, see below |
 | What the free-space precheck must count | `PackTransferSizeEstimatorTest` | **specifications** — a conservative bound on logical bytes, explicitly not on allocated space |
@@ -122,6 +123,8 @@ counts.
 | When the library may reuse a parsed pack, and when it must re-read the file | `LibraryCacheCoherenceTest` | `web-ui` module; **specifications** — coherence on size and modification time, with the same-size/same-mtime case tested as a stated limit, not as a guarantee |
 | What identifies a pack artefact: file digest, canonical tree digest, refusal of unstable reads and of links | `ContentDigestTest` | `web-ui` module; **specifications** — pins the canonical form itself. The junction case is Windows-only, the symbolic-link case Linux-only: neither platform can set up both |
 | The provenance ledger: round trip, schema version, and refusal to overwrite a ledger it cannot read | `ConversionProvenanceStoreTest` | `web-ui` module; **specifications** |
+| The outcome of a transfer stays available after it was published, with its reason | `TransferTrackerTest` | `web-ui` module; **specifications** |
+| What the device routes let through to the device, and how they refuse | `DeviceRoutesTest` | `web-ui` module; **specifications** — real HTTP, stubbed device |
 | What each of the six conversions records about itself, and every reason it records nothing | `ConversionProvenanceTest` | `web-ui` module; **specifications** |
 | When a conversion is proven to match its source, and every reason it is not | `ConversionVerificationTest` | `web-ui` module; **specifications** — only MATCH removes a confirmation; a path outside the library is refused rather than answered |
 | Where a library operation may reach: direct children only, links refused, nominal cases intact | `LibraryPathConfinementTest` | `web-ui` module; **specifications** — converted from characterization once the confinement existed. The symbolic-link case is Linux-only and the junction case Windows-only |

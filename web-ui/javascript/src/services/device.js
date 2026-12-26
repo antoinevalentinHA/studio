@@ -51,3 +51,9 @@ export const addToLibrary = (uuid, driver) => {
     })
         .then(handleJsonOrError);
 };
+
+/** Where a transfer stands: {done: false}, or {done: true, success, reason}. */
+export const fetchTransferState = (transferId) => {
+    return fetch('/api/device/transfers/' + encodeURIComponent(transferId))
+        .then(handleJsonOrError);
+};

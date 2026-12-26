@@ -60,6 +60,9 @@ public class FsStoryTellerAsyncDriver {
     private final DevicePartitionLocator partitionLocator;
     private final PackIndexWriter packIndexWriter;
 
+    /** Held from reading the index to replacing it, so that no change is made to an outdated copy. */
+    private static final Object PACK_INDEX_LOCK = new Object();
+
 
     public FsStoryTellerAsyncDriver() {
         this(DevicePartitionLocator.forDeviceMetadataFile(DEVICE_METADATA_FILENAME));
@@ -410,39 +413,41 @@ public class FsStoryTellerAsyncDriver {
     }
 
     private CompletableFuture<List<UUID>> readPackIndex() {
-        return CompletableFuture.supplyAsync(() -> {
-            String piFile = this.partitionMountPoint + File.separator + PACK_INDEX_FILENAME;
-            LOGGER.finest("Reading packs index from file: " + piFile);
+        return CompletableFuture.supplyAsync(this::readPackIndexNow);
+    }
 
-            byte[] index;
-            try {
-                // Read the index in one go. readAllBytes owns and closes its own channel on every
-                // path — the previous loop closed its stream only when the read completed normally —
-                // and having the whole file in hand is what makes the framing check below exact.
-                // The index is 16 bytes per pack, so this stays in the kilobytes.
-                index = Files.readAllBytes(Paths.get(piFile));
-            } catch (Exception e) {
-                throw new StoryTellerException("Failed to read pack index on device partition", e);
-            }
+    private List<UUID> readPackIndexNow() {
+        String piFile = this.partitionMountPoint + File.separator + PACK_INDEX_FILENAME;
+        LOGGER.finest("Reading packs index from file: " + piFile);
 
-            // The index is the only authority on what the device holds, and it cannot be rebuilt
-            // from the card. A file that is not a whole number of records is structurally invalid:
-            // the previous loop read a partial record into a reused buffer and turned the leftover
-            // bytes into a pack UUID that was never written. Report it; do not repair it.
-            if (index.length % PACK_INDEX_RECORD_SIZE != 0) {
-                throw new StoryTellerException("Invalid pack index on device partition: " + index.length
-                        + " bytes is not a whole number of " + PACK_INDEX_RECORD_SIZE + "-byte records");
-            }
+        byte[] index;
+        try {
+            // Read the index in one go. readAllBytes owns and closes its own channel on every
+            // path — the previous loop closed its stream only when the read completed normally —
+            // and having the whole file in hand is what makes the framing check below exact.
+            // The index is 16 bytes per pack, so this stays in the kilobytes.
+            index = Files.readAllBytes(Paths.get(piFile));
+        } catch (Exception e) {
+            throw new StoryTellerException("Failed to read pack index on device partition", e);
+        }
 
-            List<UUID> packUUIDs = new ArrayList<>();
-            ByteBuffer bb = ByteBuffer.wrap(index);
-            while (bb.hasRemaining()) {
-                long high = bb.getLong();
-                long low = bb.getLong();
-                packUUIDs.add(new UUID(high, low));
-            }
-            return packUUIDs;
-        });
+        // The index is the only authority on what the device holds, and it cannot be rebuilt
+        // from the card. A file that is not a whole number of records is structurally invalid:
+        // the previous loop read a partial record into a reused buffer and turned the leftover
+        // bytes into a pack UUID that was never written. Report it; do not repair it.
+        if (index.length % PACK_INDEX_RECORD_SIZE != 0) {
+            throw new StoryTellerException("Invalid pack index on device partition: " + index.length
+                    + " bytes is not a whole number of " + PACK_INDEX_RECORD_SIZE + "-byte records");
+        }
+
+        List<UUID> packUUIDs = new ArrayList<>();
+        ByteBuffer bb = ByteBuffer.wrap(index);
+        while (bb.hasRemaining()) {
+            long high = bb.getLong();
+            long low = bb.getLong();
+            packUUIDs.add(new UUID(high, low));
+        }
+        return packUUIDs;
     }
 
 
@@ -451,22 +456,24 @@ public class FsStoryTellerAsyncDriver {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
-        return readPackIndex()
-                .thenCompose(packUUIDs -> {
-                    try {
-                        boolean allUUIDsAreOnDevice = uuids.stream().allMatch(uuid -> packUUIDs.stream().anyMatch(p -> p.equals(UUID.fromString(uuid))));
-                        if (allUUIDsAreOnDevice) {
-                            // Reorder list according to uuids list
-                            packUUIDs.sort(Comparator.comparingInt(p -> uuids.indexOf(p.toString())));
-                            // Write pack index
-                            return writePackIndex(packUUIDs);
-                        } else {
-                            throw new StoryTellerException("Packs on device do not match UUIDs");
-                        }
-                    } catch (Exception e) {
-                        throw new StoryTellerException("Failed to read pack metadata on device partition", e);
+        return CompletableFuture.supplyAsync(() -> {
+            synchronized (PACK_INDEX_LOCK) {
+                List<UUID> packUUIDs = readPackIndexNow();
+                try {
+                    boolean allUUIDsAreOnDevice = uuids.stream().allMatch(uuid -> packUUIDs.stream().anyMatch(p -> p.equals(UUID.fromString(uuid))));
+                    if (allUUIDsAreOnDevice) {
+                        // Reorder list according to uuids list
+                        packUUIDs.sort(Comparator.comparingInt(p -> uuids.indexOf(p.toString())));
+                    } else {
+                        throw new StoryTellerException("Packs on device do not match UUIDs");
                     }
-                });
+                } catch (Exception e) {
+                    throw new StoryTellerException("Failed to read pack metadata on device partition", e);
+                }
+                // Write pack index
+                return writePackIndex(packUUIDs).join();
+            }
+        });
     }
 
     public CompletableFuture<Boolean> deletePack(String uuid) {
@@ -474,35 +481,34 @@ public class FsStoryTellerAsyncDriver {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
-        return readPackIndex()
-                .thenCompose(packUUIDs -> {
-                    try {
-                        // Look for UUID in packs index
-                        Optional<UUID> matched = packUUIDs.stream().filter(p -> p.equals(UUID.fromString(uuid))).findFirst();
-                        if (matched.isPresent()) {
-                            LOGGER.fine("Found pack with uuid: " + uuid);
-                            // Remove from index
-                            packUUIDs.remove(matched.get());
-                            // Write pack index
-                            return writePackIndex(packUUIDs)
-                                    .thenCompose(ok -> {
-                                        // Generate folder name
-                                        String folderName = this.partitionMountPoint + File.separator + CONTENT_FOLDER + File.separator + computePackFolderName(uuid);
-                                        LOGGER.fine("Removing pack folder: " + folderName);
-                                        try {
-                                            org.apache.commons.io.FileUtils.deleteDirectory(new File(folderName));
-                                            return CompletableFuture.completedFuture(ok);
-                                        } catch (IOException e) {
-                                            return CompletableFuture.failedFuture(new StoryTellerException("Failed to delete pack folder on device partition", e));
-                                        }
-                                    });
-                        } else {
-                            throw new StoryTellerException("Pack not found");
-                        }
-                    } catch (Exception e) {
-                        throw new StoryTellerException("Failed to read pack metadata on device partition", e);
+        return CompletableFuture.supplyAsync(() -> {
+            synchronized (PACK_INDEX_LOCK) {
+                List<UUID> packUUIDs = readPackIndexNow();
+                try {
+                    // Look for UUID in packs index
+                    Optional<UUID> matched = packUUIDs.stream().filter(p -> p.equals(UUID.fromString(uuid))).findFirst();
+                    if (!matched.isPresent()) {
+                        throw new StoryTellerException("Pack not found");
                     }
-                });
+                    LOGGER.fine("Found pack with uuid: " + uuid);
+                    // Remove from index
+                    packUUIDs.remove(matched.get());
+                } catch (Exception e) {
+                    throw new StoryTellerException("Failed to read pack metadata on device partition", e);
+                }
+                // Write pack index
+                writePackIndex(packUUIDs).join();
+            }
+            // Generate folder name
+            String folderName = this.partitionMountPoint + File.separator + CONTENT_FOLDER + File.separator + computePackFolderName(uuid);
+            LOGGER.fine("Removing pack folder: " + folderName);
+            try {
+                org.apache.commons.io.FileUtils.deleteDirectory(new File(folderName));
+                return true;
+            } catch (IOException e) {
+                throw new StoryTellerException("Failed to delete pack folder on device partition", e);
+            }
+        });
     }
 
     /**
@@ -540,11 +546,18 @@ public class FsStoryTellerAsyncDriver {
 
                         if (Files.exists(Paths.get(sourceFolder))) {
                             try {
-                                // Create destination folder
-                                File destFolder = new File(outputPath + File.separator + uuid);
-                                destFolder.mkdirs();
-                                // Copy folder with progress tracking
-                                return copyPackFolder(sourceFolder, destFolder, deviceInfos, false, listener);
+                                // Create destination folder, exclusively: a folder that was already
+                                // there is not this transfer's to fill, nor to remove if it fails
+                                Path destFolder = Paths.get(outputPath, uuid);
+                                Files.createDirectories(destFolder.getParent());
+                                Files.createDirectory(destFolder);
+                                try {
+                                    // Copy folder with progress tracking
+                                    return copyPackFolder(sourceFolder, destFolder.toFile(), deviceInfos, false, listener);
+                                } catch (IOException | RuntimeException e) {
+                                    removeOwnFolder(destFolder.toFile(), e);
+                                    throw e;
+                                }
                             } catch (IOException e) {
                                 throw new StoryTellerException("Failed to copy pack from device", e);
                             }
@@ -609,6 +622,8 @@ public class FsStoryTellerAsyncDriver {
                                 + " read, written or removed. STUdio has no operation to resolve this state"
                                 + " yet.", preexisting));
             }
+            // From here the folder is ours, and every failure below removes it again: left behind, it
+            // would take up room under no name and make every later upload of this pack refuse.
             File destFolder = destFolderPath.toFile();
             // Copy folder with progress tracking
             return getDeviceInfos().thenCompose(deviceInfos ->
@@ -630,28 +645,77 @@ public class FsStoryTellerAsyncDriver {
                         } catch (IOException e) {
                             throw new StoryTellerException("Failed to copy pack from device", e);
                         }
-                    })).thenCompose(status -> {
-                        // Finally, add pack UUID to index
-                        return readPackIndex()
-                                .thenCompose(packUUIDs -> {
-                                    try {
-                                        // Add UUID in packs index
-                                        packUUIDs.add(UUID.fromString(uuid));
-                                        // Write pack index
-                                        return writePackIndex(packUUIDs)
-                                                .thenApply(ok -> {
-                                                    if (listener != null) {
-                                                        listener.onComplete(status);
-                                                    }
-                                                    return status;
-                                                });
-                                    } catch (Exception e) {
-                                        throw new StoryTellerException("Failed to write pack metadata on device partition", e);
-                                    }
-                                });
-                    });
+                    })).whenComplete((status, failure) -> {
+                        if (failure != null) {
+                            removeOwnFolder(destFolder, failure);
+                        }
+                    }).thenCompose(status -> addToPackIndex(UUID.fromString(uuid))
+                        .whenComplete((ok, failure) -> {
+                            if (failure != null) {
+                                removeOwnFolderUnlessIndexed(destFolder, UUID.fromString(uuid), failure);
+                            }
+                        })
+                        .thenApply(ok -> {
+                            if (listener != null) {
+                                listener.onComplete(status);
+                            }
+                            return status;
+                        }));
         } catch (IOException e) {
             throw new StoryTellerException("Failed to copy pack to device", e);
+        }
+    }
+
+    /**
+     * Finally, adds the pack to the index — unless it is already there.
+     *
+     * <p>It is there when its content had disappeared from the card: the listing leaves such an entry
+     * out, so the pack can be added again, and what was missing is precisely the content. A second
+     * entry would show the pack twice on the device.
+     */
+    private CompletableFuture<Boolean> addToPackIndex(UUID uuid) {
+        return CompletableFuture.supplyAsync(() -> {
+            synchronized (PACK_INDEX_LOCK) {
+                List<UUID> packUUIDs = readPackIndexNow();
+                if (packUUIDs.contains(uuid)) {
+                    LOGGER.info("Pack " + uuid + " was already listed in the index; its content is back");
+                    return true;
+                }
+                packUUIDs.add(uuid);
+                return writePackIndex(packUUIDs).join();
+            }
+        });
+    }
+
+    /**
+     * Removes the destination folder this operation created, after it failed.
+     *
+     * <p>Only ever called with a folder created exclusively by the same operation, which is what makes
+     * removing it safe. If the removal fails too — the device was unplugged, typically — the folder
+     * stays, and the original failure is still the one reported.
+     */
+    private void removeOwnFolder(File folder, Throwable primaryFailure) {
+        try {
+            LOGGER.info("Removing what this failed transfer had copied: " + folder);
+            org.apache.commons.io.FileUtils.deleteDirectory(folder);
+        } catch (IOException | RuntimeException cleanupFailure) {
+            LOGGER.log(Level.WARNING, "Failed to remove the folder of a failed transfer: " + folder, cleanupFailure);
+            primaryFailure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    /**
+     * After a failed index write, what counts is what the index says now. A pack it lists keeps its
+     * content, and an index that cannot be read establishes nothing, so the content stays then too.
+     */
+    private void removeOwnFolderUnlessIndexed(File folder, UUID uuid, Throwable primaryFailure) {
+        try {
+            if (!readPackIndexNow().contains(uuid)) {
+                removeOwnFolder(folder, primaryFailure);
+            }
+        } catch (RuntimeException unreadable) {
+            LOGGER.log(Level.WARNING, "Leaving the content of a failed transfer in place: " + folder, unreadable);
+            primaryFailure.addSuppressed(unreadable);
         }
     }
 
