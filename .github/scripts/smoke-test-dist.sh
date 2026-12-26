@@ -27,6 +27,16 @@ else
 fi
 cd "$target"/studio-web-ui-*
 
+# An archive that comes with its Java must not need any other
+if [ -d java ]; then
+    unset JAVA_HOME
+    mkdir "$work/no-java"
+    printf '#!/bin/sh\nexit 99\n' > "$work/no-java/java"
+    printf '@exit /b 99\r\n' > "$work/no-java/java.bat"
+    chmod +x "$work/no-java/java"
+    export PATH="$work/no-java:$PATH"
+fi
+
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
         export USERPROFILE; USERPROFILE="$(cygpath -w "$HOME")"
@@ -66,6 +76,24 @@ echo "Started from '$PWD': $(cat infos.json)"
 curl -sf -m 10 "http://localhost:$port/api/library/packs" > /dev/null
 echo "The library answers"
 test -f "$HOME/.studio/agent/studio-agent.jar"
+
+# Apple Silicon has no libusb: a device must be seen all the same. A disk image laid out like a card
+# stands in for it.
+if [ "$(uname -sm)" = "Darwin arm64" ]; then
+    hdiutil create -quiet -size 64m -fs MS-DOS -volname STUDIOTEST "$work/card.dmg"
+    hdiutil attach -quiet "$work/card.dmg"
+    card=/Volumes/STUDIOTEST
+    { printf '\007\0003.3'; head -c 21 /dev/zero; printf 'SN0123456789ABCDEF012345'; head -c 46 /dev/zero; } > "$card/.md"
+    : > "$card/.pi"
+    seen=
+    for _ in $(seq 30); do
+        if curl -s -m 2 "http://localhost:$port/api/device/infos" | grep '"plugged":true'; then seen=yes; break; fi
+        sleep 0.5
+    done
+    hdiutil detach -quiet -force "$card"
+    [ -n "$seen" ] || { echo "The device was not detected" >&2; cat first.log >&2; exit 1; }
+    echo "A device is detected without libusb"
+fi
 
 # A second launch must give up by itself, and leave the first one alone
 if (launch) > second.log 2>&1; then

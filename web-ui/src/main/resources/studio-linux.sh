@@ -4,8 +4,11 @@
 # contains a space.
 STUDIO_PATH="$(cd "$(dirname "$0")" && pwd)"
 
-# Use the Java pointed at by JAVA_HOME if there is one, the one in the PATH otherwise
-if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+# Use the Java that comes with STUdio if there is one, then the one pointed at by JAVA_HOME, then the
+# one in the PATH
+if [ -x "$STUDIO_PATH/java/bin/java" ]; then
+    JAVA="$STUDIO_PATH/java/bin/java"
+elif [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     JAVA="$JAVA_HOME/bin/java"
 else
     JAVA="java"

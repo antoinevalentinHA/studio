@@ -1,0 +1,75 @@
+name: Packages
+
+# Builds the archives that come with their own Java, starts each one on its platform, and keeps them
+# as artifacts of the run. It publishes nothing: attaching them to a release stays a manual decision.
+on:
+  pull_request:
+    paths:
+      - 'web-ui/src/main/resources/studio-*'
+      - 'web-ui/src/main/assembly/**'
+      - '**/pom.xml'
+      - '.github/scripts/**'
+      - '.github/workflows/package.yml'
+  push:
+    tags: [ '*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dist:
+    name: Distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+      # The real thing this time, frontend included
+      - name: Build
+        run: mvn -B package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: web-ui/target/studio-web-ui-*-dist.zip
+          if-no-files-found: error
+
+  bundle:
+    name: ${{ matrix.platform }}
+    needs: dist
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x64 }
+          - { os: windows-latest, platform: windows-x64 }
+          - { os: macos-latest, platform: macos-arm64 }
+          - { os: macos-15-intel, platform: macos-x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Add Java
+        shell: bash
+        run: |
+          result="$(.github/scripts/bundle-java.sh dist/studio-web-ui-*-dist.zip ${{ matrix.platform }})"
+          ls -l "$result"
+      - name: Start it
+        shell: bash
+        run: .github/scripts/smoke-test-dist.sh dist/studio-web-ui-*-${{ matrix.platform }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.platform }}
+          path: dist/studio-web-ui-*-${{ matrix.platform }}.zip
+          if-no-files-found: error
