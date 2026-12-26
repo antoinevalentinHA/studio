@@ -18,7 +18,13 @@ export STUDIO_OPTS="-Dstudio.open=false -Dstudio.port=$port -Duser.home=$HOME"
 
 target="$work/My Apps (test)"
 mkdir -p "$target"
-(cd "$target" && unzip -q "$archive")
+if command -v unzip > /dev/null; then
+    (cd "$target" && unzip -q "$archive")
+else
+    # The bash of a Windows runner has no unzip. The JDK does the same, except for the permissions,
+    # which mean nothing there.
+    (cd "$target" && jar xf "$(cygpath -w "$archive")")
+fi
 cd "$target"/studio-web-ui-*
 
 case "$(uname -s)" in
@@ -34,7 +40,7 @@ stop() {
     # The process holding the port, whatever the shell calls its parent
     case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*)
-            netstat -ano | awk -v p=":$port" '$2 ~ p"$" && /LISTENING/ {print $5}' | sort -u \
+            netstat -ano | awk -v p=":$port" '$2 ~ p"$" && /LISTENING/ {print $5}' | tr -d '\r' | sort -u \
                 | while read -r pid; do taskkill //F //PID "$pid" > /dev/null || true; done ;;
         *) [ -z "${first:-}" ] || kill "$first" 2> /dev/null || true ;;
     esac
