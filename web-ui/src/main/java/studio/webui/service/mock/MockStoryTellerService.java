@@ -276,6 +276,16 @@ public class MockStoryTellerService implements IStoryTellerService {
                 .orElse(json);
     }
 
+    public CompletableFuture<JsonObject> check() {
+        return CompletableFuture.completedFuture(new JsonObject()
+                .put("leftovers", new JsonArray())
+                .put("missing", new JsonArray()));
+    }
+
+    public CompletableFuture<String> setAside(String name) {
+        return CompletableFuture.failedFuture(new IOException("Not a leftover of this device: " + name));
+    }
+
     public CompletableFuture<Void> dump(String outputPath) {
         // Not supported
         return CompletableFuture.completedFuture(null);

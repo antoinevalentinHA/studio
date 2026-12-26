@@ -105,6 +105,7 @@ counts.
 | A pre-existing `.content/<pack>` is refused, never merged into | `UploadDestinationOwnershipTest` | **specifications** — the general ownership rule, on a folder planted by hand |
 | What a failed transfer leaves behind, in both directions | `FailedTransferCleanupTest` | **specifications** — the operation removes the folder it created itself, and only that one; one symbolic-link case is skipped on Windows |
 | Folders under `.content` that `.pi` does not reference | `UnreferencedPackFolderTest` | **specifications** — read-only: reporting one must leave the index, the folders and the listing untouched, and says nothing about where they came from |
+| The check of a device, and moving a leftover onto the computer | `PartitionCheckTest` | **specifications** — copied, compared, then removed; only what the check finds, never a pack in use nor a transfer in progress |
 | Same, on FAT32, plus what a pack costs in allocated space | `Fat32WritePathCharacterizationTest` | opt-in, see below |
 | What the free-space precheck must count | `PackTransferSizeEstimatorTest` | **specifications** — a conservative bound on logical bytes, explicitly not on allocated space |
 | `.pi.new` ownership, exclusive creation, cleanup | `PackIndexTemporaryFileTest` | **specifications** |

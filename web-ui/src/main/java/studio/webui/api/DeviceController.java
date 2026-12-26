@@ -194,6 +194,28 @@ public class DeviceController {
                     });
         });
 
+        // What the device holds that its index does not account for
+        router.get("/check").blockingHandler(ctx -> storyTellerService.check()
+                .whenComplete((check, e) -> {
+                    if (e != null) {
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json").end(Json.encode(check));
+                    }
+                }));
+
+        // Move a leftover from the device to this computer
+        router.post("/setAside").blockingHandler(ctx -> storyTellerService.setAside(ctx.getBodyAsJson().getString("name"))
+                .whenComplete((path, e) -> {
+                    if (e != null) {
+                        LOGGER.error("Failed to set aside a leftover of the device", e);
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json")
+                                .end(Json.encode(new JsonObject().put("path", path)));
+                    }
+                }));
+
         // Dump important sectors
         router.post("/dump").handler(ctx -> {
             String outputPath = ctx.getBodyAsJson().getString("outputPath");
