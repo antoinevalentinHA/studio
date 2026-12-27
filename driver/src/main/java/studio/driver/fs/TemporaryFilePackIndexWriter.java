@@ -9,6 +9,7 @@ package studio.driver.fs;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -51,6 +52,9 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
     /** The suffix the temporary has always carried. Unchanged: the firmware may have seen it. */
     private static final String TEMPORARY_SUFFIX = ".new";
 
+    static final int INSTALL_ATTEMPTS = 20;
+    private static final long INSTALL_RETRY_MS = 100;
+
     @Override
     public void write(String packIndexFilePath, List<UUID> packUUIDs) throws IOException {
         Path index = Paths.get(packIndexFilePath);
@@ -83,7 +87,7 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
             LOGGER.finest("Requesting synchronisation of the temporary pack index file");
             syncTemporary(temporary);
             LOGGER.finest("Installing the pack index file");
-            installIndex(temporary, index);
+            installWhenFree(temporary, index);
         } catch (AtomicMoveNotSupportedException notAtomic) {
             // No fallback. Copying the temporary over the index is exactly the behaviour being
             // removed: it would reopen the window during which the device has no valid index, and it
@@ -101,6 +105,33 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
         }
 
         // The move consumed the temporary. There is nothing left to clean up on this path.
+    }
+
+    /**
+     * Windows refuses to replace a file while another program has it open: the listing of STUdio, an
+     * antivirus, the search indexer. They let go within moments, and giving up at the first refusal
+     * would lose a transfer of several minutes at its very last step.
+     *
+     * <p>Trying again is safe: a refused move has changed nothing.
+     */
+    private void installWhenFree(Path temporary, Path index) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                installIndex(temporary, index);
+                return;
+            } catch (AccessDeniedException refused) {
+                if (attempt == INSTALL_ATTEMPTS) {
+                    throw refused;
+                }
+                LOGGER.fine("The pack index is in use, trying again: " + refused.getMessage());
+                try {
+                    Thread.sleep(INSTALL_RETRY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw refused;
+                }
+            }
+        }
     }
 
     /**
