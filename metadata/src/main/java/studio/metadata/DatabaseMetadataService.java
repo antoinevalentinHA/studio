@@ -152,25 +152,27 @@ public class DatabaseMetadataService {
 
     public Optional<DatabasePackMetadata> getOfficialMetadata(String uuid) {
         LOGGER.fine("Fetching metadata from official database for pack: " + uuid);
-        return Optional.ofNullable(cachedOfficialDatabase.get(uuid)).map(packMetadata -> {
-            try {
-                // FIXME Handle multiple locales
-                JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
-                String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
-                JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
-                return new DatabasePackMetadata(
-                        uuid,
-                        localizedInfos.get("title").getAsString(),
-                        localizedInfos.get("description").getAsString(),
-                        THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
-                        true
-                );
-            } catch (RuntimeException e) {
-                // The content is not ours. One incomplete entry must not hide every other pack.
-                LOGGER.log(Level.WARNING, "Incomplete official metadata for pack: " + uuid, e);
-                return null;
-            }
-        });
+        return Optional.ofNullable(cachedOfficialDatabase.get(uuid)).flatMap(packMetadata -> describe(uuid, packMetadata));
+    }
+
+    private static Optional<DatabasePackMetadata> describe(String uuid, JsonObject packMetadata) {
+        try {
+            // FIXME Handle multiple locales
+            JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
+            String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
+            JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
+            return Optional.of(new DatabasePackMetadata(
+                    uuid,
+                    localizedInfos.get("title").getAsString(),
+                    localizedInfos.get("description").getAsString(),
+                    THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
+                    true
+            ));
+        } catch (RuntimeException e) {
+            // The content is not ours. One incomplete entry must not hide every other pack.
+            LOGGER.log(Level.WARNING, "Incomplete official metadata for pack: " + uuid, e);
+            return Optional.empty();
+        }
     }
 
     public boolean isOfficialPack(String uuid) {
@@ -244,7 +246,14 @@ public class DatabaseMetadataService {
                 throw new IllegalStateException("The answer describes no pack");
             }
             JsonObject merged = new JsonObject();
-            packs.entrySet().forEach(entry -> merged.add(entry.getKey(), entry.getValue()));
+            byUuid(former).forEach((uuid, packMetadata) -> {
+                // Nor must a pack lose its name because the answer now lacks part of its description
+                if (known.containsKey(uuid) && !describe(uuid, known.get(uuid)).isPresent() && describe(uuid, packMetadata).isPresent()) {
+                    known.remove(uuid);
+                }
+            });
+            packs.entrySet().stream().filter(entry -> known.containsValue(entry.getValue()))
+                    .forEach(entry -> merged.add(entry.getKey(), entry.getValue()));
             byUuid(former).forEach((uuid, packMetadata) -> {
                 if (!known.containsKey(uuid)) {
                     merged.add(merged.has(uuid) ? UUID.randomUUID().toString() : uuid, packMetadata);

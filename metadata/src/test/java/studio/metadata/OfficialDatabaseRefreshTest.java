@@ -124,6 +124,19 @@ class OfficialDatabaseRefreshTest {
     }
 
     @Test
+    @DisplayName("so does one the answer no longer describes")
+    void undescribed() throws IOException {
+        given(8, pack(OLD, "Former"));
+
+        DatabaseMetadataService service = start(() -> "{\"x\":{\"uuid\":\"" + OLD + "\"}," + pack(NEW, "New") + "}");
+        background.forEach(Runnable::run);
+
+        assertEquals("Former", title(service, OLD));
+        assertEquals("New", title(service, NEW));
+        assertEquals("Former", title(start(() -> "{}"), OLD));
+    }
+
+    @Test
     @DisplayName("a failure, or an answer without a pack, leaves the database as it was")
     void failures() throws IOException {
         given(8, pack(OLD, "Former"));
