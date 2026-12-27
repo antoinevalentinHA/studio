@@ -55,6 +55,9 @@ class LibUsbLifecycleTest {
         boolean hotplugSupported = true;
         int initResult = LibUsb.SUCCESS;
         boolean failOnHotplugRegistration = false;
+        /** What loading the native library throws, if anything. */
+        RuntimeException loadFailure = null;
+        LinkageError linkFailure = null;
         /** Whether the async worker was still alive when exit() was called. */
         Boolean workerAliveAtExit = null;
 
@@ -68,6 +71,12 @@ class LibUsbLifecycleTest {
         @Override
         public int init(Context context) {
             events.add("init");
+            if (loadFailure != null) {
+                throw loadFailure;
+            }
+            if (linkFailure != null) {
+                throw linkFailure;
+            }
             if (initResult == LibUsb.SUCCESS) {
                 initialized.add(context);
             }
@@ -285,6 +294,21 @@ class LibUsbLifecycleTest {
         assertTrue(raised.getMessage().contains("Unable to initialize libusb"));
         assertTrue(environment.asyncWorkers.isEmpty(), "no worker may be started when init failed");
         assertTrue(environment.shutdownHooks.isEmpty(), "no hook for a context that does not exist");
+        assertFalse(LibUsbDetectionHelper.isInitialized());
+    }
+
+    @Test
+    @DisplayName("a platform without a native library is reported like any other failure to initialise")
+    void noNativeLibrary() {
+        environment.loadFailure = new org.usb4java.LoaderException("Native library not found");
+        assertThrows(StoryTellerException.class,
+                () -> LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_2, noopListener()));
+
+        // What the JVM throws the second time a class failed to load
+        environment.loadFailure = null;
+        environment.linkFailure = new NoClassDefFoundError("Could not initialize class org.usb4java.LibUsb");
+        assertThrows(StoryTellerException.class,
+                () -> LibUsbDetectionHelper.initializeLibUsb(DeviceVersion.DEVICE_VERSION_1, noopListener()));
         assertFalse(LibUsbDetectionHelper.isInitialized());
     }
 

@@ -8,6 +8,8 @@ import React from 'react';
 import PropTypes from "prop-types";
 import {withTranslation} from "react-i18next";
 
+import {asButton} from "./composites/asButton";
+
 
 class TrayItemWidget extends React.Component {
 
@@ -39,8 +41,10 @@ class TrayItemWidget extends React.Component {
                 }}
                 className={classes}
             >
-                {this.props.helpClicked && <button onClick={this.props.helpClicked} title={t('editor.tray.help')} className="help glyphicon glyphicon-info-sign"/>}
-                {this.props.children}
+                {this.props.helpClicked && <button onClick={this.props.helpClicked} title={t('editor.tray.help')} aria-label={`${t('editor.tray.help')} – ${this.props.label}`} className="help glyphicon glyphicon-info-sign"/>}
+                <span {...asButton(this.props.label, {})} title={t('editor.tray.add')} onClick={this.props.onAdd}>
+                    {this.props.children}
+                </span>
             </div>
         );
     }
@@ -50,6 +54,8 @@ class TrayItemWidget extends React.Component {
 TrayItemWidget.propTypes = {
     children: PropTypes.node.isRequired,
     model: PropTypes.object.isRequired,
+    label: PropTypes.string.isRequired,
+    onAdd: PropTypes.func.isRequired,
     helpClicked: PropTypes.func,
     className: PropTypes.string
 };

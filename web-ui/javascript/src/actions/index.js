@@ -11,8 +11,9 @@ import {Mutex, withTimeout} from 'async-mutex';
 import IssueReportToast from "../components/IssueReportToast";
 import PackDiagramModel from "../components/diagram/models/PackDiagramModel";
 import {fetchDeviceInfos, fetchDevicePacks, addFromLibrary, removeFromDevice, reorderPacks, addToLibrary} from '../services/device';
-import {SUBSCRIBED} from '../services/eventBusChannel';
+import {followTransfer} from '../services/transfer';
 import {fetchLibraryInfos, fetchLibraryPacks, downloadFromLibrary, uploadToLibrary, convertInLibrary, removeFromLibrary} from '../services/library';
+import {isNewerRelease} from '../utils/release';
 import {fetchEvergreenInfos, fetchEvergreenLatestRelease, fetchEvergreenAnnounce} from '../services/evergreen';
 import {generateFilename, sortPacks} from "../utils/packs";
 import {readFromArchive} from "../utils/reader";
@@ -117,9 +118,11 @@ export const actionRefreshDevice = (t) => {
                 return fetchDeviceInfos()
                     .then(metadata => {
                         if (metadata && Object.keys(metadata).length > 0 && metadata.plugged) {
+                            // Shown whether or not its packs can be listed: the check of the device is
+                            // where a list that cannot be read is explained
+                            dispatch(devicePlugged(metadata));
                             return fetchDevicePacks()
                                 .then(packs => {
-                                    dispatch(devicePlugged(metadata));
                                     dispatch(setDevicePacks(packs));
                                 });
                         }
@@ -158,8 +161,6 @@ export const actionAddFromLibrary = (uuid, path, format, driver, context, t) => 
                             // Nothing that happens to the monitoring channel below changes that, so
                             // no failure reported from this point may claim the transfer failed.
                             const transferId = resp.transferId;
-                            const progressAddress = 'storyteller.transfer.' + transferId + '.progress';
-                            const doneAddress = 'storyteller.transfer.' + transferId + '.done';
                             console.log('transfer ' + transferId + ': accepted by the backend (add to device)');
 
                             let released = false;
@@ -170,34 +171,24 @@ export const actionAddFromLibrary = (uuid, path, format, driver, context, t) => 
                                 }
                             };
 
-                            const onProgress = (error, message) => {
-                                if (message.body.progress < 1) {
-                                    toast.update(toastId, {progress: message.body.progress, autoClose: false});
-                                }
-                            };
-                            const onDone = (error, message) => {
-                                console.log('transfer ' + transferId + ': backend reported ' + (message.body.success ? 'success' : 'failure'));
-                                // Release the subscriptions so repeated transfers cannot pile up.
-                                context.channel.unsubscribe(progressAddress, onProgress);
-                                context.channel.unsubscribe(doneAddress, onDone);
-                                if (message.body.success) {
+                            const onProgress = progress => toast.update(toastId, {progress, autoClose: false});
+                            const onDone = ({success, reason, lost}) => {
+                                // Released first: the refresh needs the device
+                                releaseOnce();
+                                if (success) {
                                     toast.update(toastId, {progress: null, type: toast.TYPE.SUCCESS, render: t('toasts.device.added'), autoClose: 5000});
-                                    // Refresh device metadata and packs list
+                                    // Refresh metadata and packs list
                                     dispatch(actionRefreshDevice(t));
                                 } else {
-                                    toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.device.addingFailed')}</>} />, autoClose: false });
+                                    const error = reason || lost ? new Error(reason || t('toasts.shared.transferLost')) : undefined;
+                                    toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.device.addingFailed')}</>} error={error} showDetails={error && true} />, autoClose: false });
                                 }
-                                releaseOnce();
                             };
 
-                            context.channel.subscribe(progressAddress, onProgress);
-                            const doneSubscription = context.channel.subscribe(doneAddress, onDone);
-
-                            if (doneSubscription !== SUBSCRIBED) {
-                                // The channel is down, so the outcome cannot be observed. The transfer
-                                // is still running on the backend: say that, and do not claim a failure.
-                                // The subscription stays recorded, so if the channel comes back before
-                                // the backend publishes its verdict, onDone still resolves this toast.
+                            if (!followTransfer(context.channel, transferId, onProgress, onDone)) {
+                                // The channel is down, so the outcome cannot be observed. The transfer is still running on
+                                // the backend: say that, and do not claim a failure. If the channel comes back before the
+                                // backend publishes its verdict, onDone still resolves this toast.
                                 console.warn('transfer ' + transferId + ': monitoring channel unavailable, transfer continues on the backend');
                                 toast.update(toastId, {progress: null, type: toast.TYPE.WARNING, render: t('toasts.device.trackingLost'), autoClose: false});
                                 releaseOnce();
@@ -294,8 +285,6 @@ export const actionAddToLibrary = (uuid, driver, context, t) => {
                         // Same contract as actionAddFromLibrary: past this point the extraction is
                         // running on the backend and the channel's health says nothing about it.
                         const transferId = resp.transferId;
-                        const progressAddress = 'storyteller.transfer.' + transferId + '.progress';
-                        const doneAddress = 'storyteller.transfer.' + transferId + '.done';
                         console.log('transfer ' + transferId + ': accepted by the backend (add to library)');
 
                         let released = false;
@@ -306,29 +295,24 @@ export const actionAddToLibrary = (uuid, driver, context, t) => {
                             }
                         };
 
-                        const onProgress = (error, message) => {
-                            if (message.body.progress < 1) {
-                                toast.update(toastId, {progress: message.body.progress, autoClose: false});
-                            }
-                        };
-                        const onDone = (error, message) => {
-                            console.log('transfer ' + transferId + ': backend reported ' + (message.body.success ? 'success' : 'failure'));
-                            context.channel.unsubscribe(progressAddress, onProgress);
-                            context.channel.unsubscribe(doneAddress, onDone);
-                            if (message.body.success) {
+                        const onProgress = progress => toast.update(toastId, {progress, autoClose: false});
+                        const onDone = ({success, reason, lost}) => {
+                            // Released first: the refresh needs the device
+                            releaseOnce();
+                            if (success) {
                                 toast.update(toastId, {progress: null, type: toast.TYPE.SUCCESS, render: t('toasts.library.added'), autoClose: 5000});
-                                // Refresh device metadata and packs list
+                                // Refresh metadata and packs list
                                 dispatch(actionRefreshLibrary(t));
                             } else {
-                                toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.addingFailed')}</>} />, autoClose: false });
+                                const error = reason || lost ? new Error(reason || t('toasts.shared.transferLost')) : undefined;
+                                toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.addingFailed')}</>} error={error} showDetails={error && true} />, autoClose: false });
                             }
-                            releaseOnce();
                         };
 
-                        context.channel.subscribe(progressAddress, onProgress);
-                        const doneSubscription = context.channel.subscribe(doneAddress, onDone);
-
-                        if (doneSubscription !== SUBSCRIBED) {
+                        if (!followTransfer(context.channel, transferId, onProgress, onDone)) {
+                            // The channel is down, so the outcome cannot be observed. The extraction is still running on
+                            // the backend: say that, and do not claim a failure. If the channel comes back before the
+                            // backend publishes its verdict, onDone still resolves this toast.
                             console.warn('transfer ' + transferId + ': monitoring channel unavailable, extraction continues on the backend');
                             toast.update(toastId, {progress: null, type: toast.TYPE.WARNING, render: t('toasts.library.trackingLost'), autoClose: false});
                             releaseOnce();
@@ -336,7 +320,7 @@ export const actionAddToLibrary = (uuid, driver, context, t) => {
                     })
                     .catch(e => {
                         console.error('failed to add pack to library', e);
-                        toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.addingFailed')}</>} error={e} />, autoClose: false });
+                        toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.addingFailed')}</>} error={e} showDetails />, autoClose: false });
                         // Always release the mutex
                         release();
                     });
@@ -438,6 +422,7 @@ export const actionLoadSampleInEditor = (t) => {
     }
 };
 
+/** Reports what happens itself, and resolves in every case: with true when the pack is in the library. */
 export const actionUploadToLibrary = (uuid, path, packData, t) => {
     return dispatch => {
         let toastId = toast(t('toasts.library.uploading'), { autoClose: false });
@@ -459,6 +444,7 @@ export const actionUploadToLibrary = (uuid, path, packData, t) => {
                     });
                     // Refresh device metadata and packs list
                     dispatch(actionRefreshLibrary(t));
+                    return true;
                 } else {
                     toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.uploadingFailed')}</>} />, autoClose: false });
                 }
@@ -487,7 +473,7 @@ export const actionConvertInLibrary = (uuid, path, format, allowEnriched, contex
                     dispatch(actionRefreshLibrary(t));
                     return resp.path;
                 } else {
-                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}</>} />, autoClose: false });
+                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}{resp.reason && <><br/>{resp.reason}</>}</>} />, autoClose: false });
                 }
             })
             .catch(e => {
@@ -527,7 +513,7 @@ export const actionLoadEvergreen = (announceOptOut, t) => {
                 toast.update(toastId,{ render: t('toasts.evergreen.fetching') });
                 return fetchEvergreenLatestRelease()
                     .then(latest => {
-                        if (latest.name !== infos.version && Date.parse(latest.published_at) > Date.parse(infos.timestamp)) {
+                        if (isNewerRelease(latest, infos)) {
                             toast.update(toastId, { type: toast.TYPE.SUCCESS, render: <><p>{t('toasts.evergreen.fetched.newRelease.label')}</p><p><a href={latest.html_url}>{t('toasts.evergreen.fetched.newRelease.link', { version: latest.name })}</a></p></> });
                         } else {
                             toast.update(toastId, { type: toast.TYPE.INFO, render: t('toasts.evergreen.fetched.upToDate', { version: infos.version }), autoClose: 5000 });
@@ -548,7 +534,8 @@ export const actionLoadEvergreen = (announceOptOut, t) => {
                     })
                     .catch(e => {
                         console.error('failed to fetch latest release', e);
-                        toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.evergreen.fetchingFailed')}</>} error={e} />, autoClose: false });
+                        // Being offline is not a defect: say it, but neither insist nor ask for a report
+                        toast.update(toastId, { type: toast.TYPE.WARNING, render: t('toasts.evergreen.fetchingFailed'), autoClose: 5000 });
                     });
             })
             .catch(e => {

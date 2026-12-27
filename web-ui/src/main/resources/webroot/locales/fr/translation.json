@@ -17,7 +17,17 @@
       "firmware": "Version firmware :",
       "empty": "Aucun pack d'histoires dans l'appareil.",
       "removePack": "Supprimer ce pack d'histoires de l'appareil",
+      "used": "Espace utilisé",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "copyPack": "Copier ce pack d'histoires dans la bibliothèque",
       "sdcardsize": "Taille Carte SD :",
+      "check": {
+        "failed": "Le contenu de l'appareil n'a pas pu être vérifié.",
+        "index": "La liste des packs de l'appareil est endommagée",
+        "found": "{{count}} élément à vérifier sur l'appareil",
+        "found_plural": "{{count}} éléments à vérifier sur l'appareil"
+      },
       "sdcardunit": "Go",
       "packs": {
         "length" : "Nombre de packs :"
@@ -35,11 +45,13 @@
         "link2": "ou ouvrez un pack d'exemple",
         "suffix": " dans l'éditeur."
       },
+      "sendToDevice": "Envoyer vers l'appareil",
       "convertPackToArchive": "Convertir ce pack d'histoires au format archive (éditable)",
       "convertPackToRaw": "Convertir ce pack d'histoires au format brut (v1.x)",
       "convertPackToFs": "Convertir ce pack d'histoires au format FS (v2.x)",
       "editPack": "Ouvrir ce pack d'histoires dans l'éditeur",
       "removePack": "Supprimer ce pack d'histoires de la bibliothèque",
+      "currentVersion": "Version courante dans la bibliothèque",
       "addPack": "Ajouter un pack d'histoires à la bibliothèque"
     },
     "official": "Officiel",
@@ -69,6 +81,7 @@
       "thumb": "Miniature :"
     },
     "tray": {
+      "add": "Glissez sur le diagramme, ou cliquez pour ajouter",
       "title": "Déposez pour ajouter",
       "cover": "Nœud départ",
       "menu": "Nœud de menu",
@@ -86,6 +99,11 @@
       "verify": "Verifier le diagramme"
     },
     "diagram": {
+      "port": {
+        "in": "entrée",
+        "out": "sortie",
+        "linked": "relié à"
+      },
       "editText": "Cliquez pour modifier",
       "stage": {
         "controls": {
@@ -147,6 +165,13 @@
   },
 
   "viewer": {
+    "controls": {
+      "previous": "Molette vers la gauche",
+      "next": "Molette vers la droite",
+      "home": "Bouton maison",
+      "pause": "Bouton pause",
+      "ok": "Bouton OK"
+    },
     "close": "Fermer l'aperçu",
     "options": {
       "translucent": "Transparence de l'aperçu",
@@ -156,6 +181,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio a été redémarré pendant le transfert, dont l'issue n'est pas connue. Vérifiez le pack avant de compter dessus."
+    },
     "channel": {
       "lost": "Connexion au suivi interrompue. Un transfert en cours n'est pas affecté. Reconnexion...",
       "restored": "Connexion au suivi rétablie."
@@ -187,6 +215,12 @@
       "packFileWrongType": "Le fichier du pack d'histoires doit être au format archive ZIP ou au format binaire (extension .pack)."
     },
     "device": {
+      "setAside": "Déplacé sur cet ordinateur : {{path}}",
+      "indexRestored": "La liste des packs est rétablie : {{count}} pack(s). Éjectez l'appareil avant de le débrancher, puis essayez chacun d'eux.",
+      "indexRestoredFailed": "La liste des packs n'a pas pu être rétablie.",
+      "putBack": "Le pack est de nouveau dans la liste, après les autres. Éjectez l'appareil avant de le débrancher, puis essayez-le.",
+      "putBackFailed": "Le pack n'a pas pu être remis dans la liste.",
+      "setAsideFailed": "Échec du déplacement de ces données. L'original n'est supprimé qu'une fois copié et vérifié.",
       "monitoring": {
         "plugged": "Fabrique à histoires branchée.",
         "unplugged": "Fabrique à histoires débranchée.",
@@ -206,7 +240,7 @@
       "convertingFailed": "Échec de la conversion du pack.",
       "noConvertingFailed": "Échec de la récupération du pack.",
       "adding": "Ajout du pack à l'appareil...",
-      "added": "Pack ajouté à l'appareil.",
+      "added": "Pack ajouté à l'appareil. Éjectez l'appareil avant de le débrancher.",
       "addingFailed": "Échec de l'ajout du pack à l'appareil.",
       "trackingLost": "Suivi du transfert interrompu. Le transfert est toujours en cours sur l'appareil : ne débranchez pas. L'état sera vérifié à la reconnexion.",
       "removing": "Retrait du pack de l'appareil...",
@@ -232,6 +266,14 @@
       "imageAssetWrongType": "Les formats d'image supportés sont : BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Les dimensions de l'image doivent être 320x240 pixels.",
       "audioAssetWrongType": "Les formats audio supportés sont : WAV, MP3, OGG.",
+      "link": {
+        "waiting": "Choisissez maintenant l'autre bout du lien. Choisissez à nouveau le même port pour renoncer.",
+        "unlinked": "Le lien est retiré. Choisissez maintenant son nouveau bout, ou à nouveau le même port pour ne pas le remettre.",
+        "linked": "Les deux nœuds sont reliés.",
+        "cancelled": "Aucun lien n'a été ajouté.",
+        "refused": "Ces deux ports ne peuvent pas être reliés."
+      },
+      "missingEntryPoint": "Le pack n'a pas de point d'entrée. Ajoutez un nœud départ.",
       "tooManyEntryPoints": "Un pack d'histoires ne peut avoir qu'un seul point d'entrée.",
       "cannotCloneCoverNode": "Le nœud départ ne peut pas être dupliqué.",
       "verifyDiagramErrors": "Le diagramme contient {{count}} nœud en erreur.",
@@ -265,6 +307,7 @@
 
   "dialogs": {
     "shared": {
+      "close": "Fermer",
       "yes": "Oui",
       "no": "Non",
       "ok": "OK"
@@ -276,6 +319,10 @@
       "save": {
         "title": "Le pack d'histoires existe déjà dans la bibliothèque",
         "content": "Écraser le pack d'histoires dans la bibliothèque ?"
+      },
+      "clear": {
+        "title": "Vider le diagramme ?",
+        "content": "Ce qui n'a pas été enregistré dans la bibliothèque ou exporté sera perdu."
       },
       "filenameSuggestion": {
         "title": "Le nom de fichier peut être mis à jour",
@@ -309,6 +356,27 @@
         }
       }
     },
+    "deviceCheck": {
+      "title": "Vérification de l'appareil",
+      "nothing": "Plus rien à traiter.",
+      "indexProblem": {
+        "UNREADABLE": "La liste des packs de l'appareil est absente ou illisible.",
+        "DAMAGED": "La liste des packs de l'appareil est endommagée, sans doute parce qu'il a été débranché pendant une écriture.",
+        "EMPTY": "L'appareil contient des données, mais sa liste de packs est vide.",
+        "advice": "N'ajoutez et ne supprimez rien pour l'instant : les packs sont sans doute toujours sur l'appareil, et STUdio ne peut pas les distinguer des restes d'un transfert interrompu. Si cet appareil n'a vraiment aucun pack, ajoutez-en un pour continuer."
+      },
+      "restorable": "STUdio avait gardé la liste des packs de cet appareil. L'un d'eux est toujours là et peut y être remis :",
+      "restorable_plural": "STUdio avait gardé la liste des packs de cet appareil. {{count}} d'entre eux sont toujours là et peuvent y être remis :",
+      "restoreIndex": "Rétablir la liste des packs",
+      "putBack": "Remettre dans la liste",
+      "incomplete": "Ces packs sont sur l'appareil, mais certains de leurs fichiers sont absents ou endommagés, le plus souvent après un transfert interrompu. Déplacez ce qu'il en reste sur cet ordinateur, puis ajoutez de nouveau le pack depuis la bibliothèque.",
+      "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie. Assurez-vous qu'aucun autre outil n'est en train d'ajouter un pack à l'appareil.",
+      "folder": "Dossier",
+      "index": "Liste temporaire de packs",
+      "setAside": "Déplacer sur cet ordinateur",
+      "missing": "Ces packs figurent dans la liste de l'appareil, mais leur contenu n'y est pas. Ajoutez-les à nouveau depuis la bibliothèque, ou retirez-les de la liste.",
+      "removeEntry": "Retirer de la liste"
+    },
     "library": {
       "removeFromDevice": {
         "title": "Confirmer la suppression",
@@ -328,6 +396,12 @@
         "contentMismatch": "<p>Une instance de ce pack d'histoires compatible avec l'appareil est déjà dans la bibliothèque, mais STUdio l'a vérifiée : elle n'a pas été produite à partir du pack que la bibliothèque contient aujourd'hui, elle n'enverrait donc pas ce que vous avez.</p><p>Reconvertissez ce pack, ou envoyez quand même l'instance existante si c'est ce que vous voulez.</p><p>(Le pack converti sera conservé dans la bibliothèque locale)</p>",
         "convert": "Reconvertir",
         "transfer": "Envoyer l'existante",
+        "cancel": "Annuler"
+      },
+      "askConfirmDowngrade": {
+        "title": "Envoyer une version plus ancienne ?",
+        "content": "La Lunii contient la version {{deviceVersion}} de cette histoire ; vous allez la remplacer par la version {{version}}. La Lunii ne garde qu'un exemplaire par histoire : la plus récente en disparaîtrait. Si votre bibliothèque ne la contient pas, copiez-l'y d'abord.",
+        "replace": "Remplacer par l'ancienne version",
         "cancel": "Annuler"
       }
     },

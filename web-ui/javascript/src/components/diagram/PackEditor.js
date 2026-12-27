@@ -21,6 +21,7 @@ import ActionPortFactory from "./factories/ActionPortFactory";
 import StagePortFactory from "./factories/StagePortFactory";
 import PackDiagramModel from "./models/PackDiagramModel";
 import PackDiagramWidget from "./widgets/PackDiagramWidget";
+import DeleteSelectionAction from "./actions/DeleteSelectionAction";
 import FixedZoomCanvasAction from "./actions/FixedZoomCanvasAction";
 import IssueReportToast from "../IssueReportToast";
 import Modal from "../Modal";
@@ -33,6 +34,7 @@ import {
 } from "../../actions";
 
 import './PackEditor.css';
+import {asButton} from "./widgets/composites/asButton";
 
 
 class PackEditor extends React.Component {
@@ -40,9 +42,10 @@ class PackEditor extends React.Component {
     constructor(props) {
         super(props);
 
-        let engine = createEngine({registerDefaultZoomCanvasAction: false});
+        let engine = createEngine({registerDefaultZoomCanvasAction: false, registerDefaultDeleteItemsAction: false});
 
         engine.getActionEventBus().registerAction(new FixedZoomCanvasAction());
+        engine.getActionEventBus().registerAction(new DeleteSelectionAction());
 
         // No loose links
         const state = engine.getStateMachine().getCurrentState();
@@ -67,7 +70,8 @@ class PackEditor extends React.Component {
         this.state = {
             engine,
             diagram: null,
-            showSaveConfirmDialog: false
+            showSaveConfirmDialog: false,
+            showClearConfirmDialog: false
         };
     }
 
@@ -93,7 +97,20 @@ class PackEditor extends React.Component {
         }
     }
 
+    /** Without an entry point, there is no pack: it is the first thing a device plays, and the uuid. */
+    hasEntryPoint = () => {
+        const { t } = this.props;
+        if (this.state.engine.getModel().getEntryPoint()) {
+            return true;
+        }
+        toast.error(t('toasts.editor.missingEntryPoint'));
+        return false;
+    };
+
     savePackToLibrary = () => {
+        if (!this.hasEntryPoint()) {
+            return;
+        }
         // Pack path is either stored (when open from library) or generated
         let path = this.props.editor.filename || generateFilename(this.state.engine.getModel());
         // Confirmation dialog if pack already in library
@@ -112,9 +129,12 @@ class PackEditor extends React.Component {
         // Show toast
         let toastId = toast(t('toasts.editor.saving'), { autoClose: false });
         writeToArchive(this.state.engine.getModel())
-            .then(blob => {
-                this.props.uploadPackToLibrary(uuid, path, blob)
-                    .then(() => toast.update(toastId, { type: toast.TYPE.SUCCESS, render: t('toasts.editor.saved'), autoClose: 5000}));
+            .then(blob => this.props.uploadPackToLibrary(uuid, path, blob))
+            .then(uploaded => {
+                // The cause of a failed upload has been reported already
+                toast.update(toastId, uploaded
+                    ? { type: toast.TYPE.SUCCESS, render: t('toasts.editor.saved'), autoClose: 5000 }
+                    : { type: toast.TYPE.ERROR, render: t('toasts.editor.savingFailed'), autoClose: false });
             })
             .catch(e => {
                 console.error('failed to save story pack to library', e);
@@ -126,7 +146,20 @@ class PackEditor extends React.Component {
             });
     };
 
+    showClearConfirmDialog = () => {
+        if (this.state.engine.getModel().getNodes().length > 0) {
+            this.setState({showClearConfirmDialog: true});
+        } else {
+            this.clear();
+        }
+    };
+
+    dismissClearConfirmDialog = () => {
+        this.setState({showClearConfirmDialog: false});
+    };
+
     clear = () => {
+        this.dismissClearConfirmDialog();
         let model = new PackDiagramModel();
 
         this.props.setEditorDiagram(model);
@@ -134,6 +167,9 @@ class PackEditor extends React.Component {
 
     exportPack = () => {
         const { t } = this.props;
+        if (!this.hasEntryPoint()) {
+            return;
+        }
         let toastId = toast(t('toasts.editor.exporting'), { autoClose: false });
         writeToArchive(this.state.engine.getModel())
             .then(blob => {
@@ -193,14 +229,24 @@ class PackEditor extends React.Component {
                        ]}
                        onClose={this.dismissSaveConfirmDialog}
                 />}
+                {this.state.showClearConfirmDialog &&
+                <Modal id="confirm-pack-clear"
+                       title={t('dialogs.editor.clear.title')}
+                       content={<p>{t('dialogs.editor.clear.content')}</p>}
+                       buttons={[
+                           { label: t('dialogs.shared.no'), onClick: this.dismissClearConfirmDialog},
+                           { label: t('dialogs.shared.yes'), onClick: this.clear}
+                       ]}
+                       onClose={this.dismissClearConfirmDialog}
+                />}
                 <div className="controls">
                     {/* eslint-disable-next-line */}
                     <a id="download" style={{visibility: 'hidden', position: 'absolute'}} />
-                    <span title={t('editor.actions.save')} className="btn btn-default glyphicon glyphicon-floppy-disk" onClick={this.savePackToLibrary}/>
+                    <span {...asButton(t('editor.actions.save'))} className="btn btn-default glyphicon glyphicon-floppy-disk" onClick={this.savePackToLibrary}/>
                     <input type="file" id="upload" style={{visibility: 'hidden', position: 'absolute'}} onChange={this.packImportFileSelected} />
-                    <span title={t('editor.actions.import')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showImportFileSelector}/>
-                    <span title={t('editor.actions.export')} className="btn btn-default glyphicon glyphicon-export" onClick={this.exportPack}/>
-                    <span title={t('editor.actions.clear')} className="btn btn-default glyphicon glyphicon-trash" onClick={this.clear}/>
+                    <span {...asButton(t('editor.actions.import'))} className="btn btn-default glyphicon glyphicon-import" onClick={this.showImportFileSelector}/>
+                    <span {...asButton(t('editor.actions.export'))} className="btn btn-default glyphicon glyphicon-export" onClick={this.exportPack}/>
+                    <span {...asButton(t('editor.actions.clear'))} className="btn btn-default glyphicon glyphicon-trash" onClick={this.showClearConfirmDialog}/>
                 </div>
 
                 <PackDiagramWidget diagramEngine={this.state.engine}/>

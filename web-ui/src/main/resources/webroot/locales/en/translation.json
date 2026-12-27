@@ -17,7 +17,17 @@
       "firmware": "Firmware version:",
       "empty": "No story packs in device, yet.",
       "removePack": "Remove this story pack from device",
+      "used": "Space used",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "copyPack": "Copy this story pack to the library",
       "sdcardsize": "SD card size:",
+      "check": {
+        "failed": "The content of the device could not be checked.",
+        "index": "The list of packs of the device is damaged",
+        "found": "{{count}} item to check on the device",
+        "found_plural": "{{count}} items to check on the device"
+      },
       "sdcardunit": "GB",
       "packs": {
         "length" : "Number of packs:"
@@ -35,11 +45,13 @@
         "link2": "or view an example pack",
         "suffix": " in the editor."
       },
+      "sendToDevice": "Send to device",
       "convertPackToArchive": "Convert this story pack to (editable) archive format",
       "convertPackToRaw": "Convert this story pack to raw format (v1.x)",
       "convertPackToFs": "Convert this story pack to FS format (v2.x)",
       "editPack": "Open this story pack in editor",
       "removePack": "Remove this story pack from library",
+      "currentVersion": "Current version in the library",
       "addPack": "Add a story pack to the library"
     },
     "official": "Official",
@@ -69,6 +81,7 @@
       "thumb": "Thumbnail:"
     },
     "tray": {
+      "add": "Drag onto the diagram, or click to add",
       "title": "Drag to add",
       "cover": "Cover Node",
       "menu": "Menu Node",
@@ -86,6 +99,11 @@
       "verify": "Verify diagram"
     },
     "diagram": {
+      "port": {
+        "in": "input",
+        "out": "output",
+        "linked": "linked to"
+      },
       "editText": "Click to edit",
       "stage": {
         "controls": {
@@ -147,6 +165,13 @@
   },
 
   "viewer": {
+    "controls": {
+      "previous": "Wheel to the left",
+      "next": "Wheel to the right",
+      "home": "Home button",
+      "pause": "Pause button",
+      "ok": "OK button"
+    },
     "close": "Close preview",
     "options": {
       "translucent": "Preview transparency",
@@ -156,6 +181,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio was restarted during the transfer, so its outcome is not known. Check the pack before relying on it."
+    },
     "channel": {
       "lost": "Lost connection to transfer monitoring. A transfer in progress is not affected. Reconnecting...",
       "restored": "Connection to transfer monitoring restored."
@@ -187,6 +215,12 @@
       "packFileWrongType": "Story pack file must be in ZIP archive format or binary pack format (.pack extension)."
     },
     "device": {
+      "setAside": "Moved to this computer: {{path}}",
+      "indexRestored": "The list of packs is restored. {{count}} pack(s). Eject the device before unplugging it, then try each of them.",
+      "indexRestoredFailed": "The list of packs could not be restored.",
+      "putBack": "The pack is listed again, after the others. Eject the device before unplugging it, then try it.",
+      "putBackFailed": "The pack could not be listed again.",
+      "setAsideFailed": "Failed to move this data. The original is removed only once it has been copied and checked.",
       "monitoring": {
         "plugged": "Story Teller plugged.",
         "unplugged": "Story Teller unplugged.",
@@ -206,7 +240,7 @@
       "convertingFailed": "Failed to convert pack for the device.",
       "noConvertingFailed": "Failed to get pack for the device.",
       "adding": "Adding pack to device...",
-      "added": "Pack added to device.",
+      "added": "Pack added to device. Eject the device before unplugging it.",
       "addingFailed": "Failed to add pack to device.",
       "trackingLost": "Transfer monitoring was interrupted. The transfer is still running on the device: do not unplug it. Its state will be checked when the connection is restored.",
       "removing": "Removing pack from device...",
@@ -232,6 +266,14 @@
       "imageAssetWrongType": "Supported image asset formats are: BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Image must be 320x240 pixels.",
       "audioAssetWrongType": "Supported audio asset formats are: WAV, MP3, OGG.",
+      "link": {
+        "waiting": "Now choose the other end of the link. Choose the same port again to give up.",
+        "unlinked": "The link is removed. Now choose its new end, or the same port again to leave it out.",
+        "linked": "The two nodes are linked.",
+        "cancelled": "No link was added.",
+        "refused": "These two ports cannot be linked."
+      },
+      "missingEntryPoint": "The pack has no entry point. Add a Cover node.",
       "tooManyEntryPoints": "A story pack can only have one entry point.",
       "cannotCloneCoverNode": "The cover node cannot be duplicated.",
       "verifyDiagramErrors": "The diagram contains {{count}} node with errors.",
@@ -265,6 +307,7 @@
 
   "dialogs": {
     "shared": {
+      "close": "Close",
       "yes": "Yes",
       "no": "No",
       "ok": "OK"
@@ -276,6 +319,10 @@
       "save": {
         "title": "Pack already exists in library",
         "content": "Overwrite the existing pack in library?"
+      },
+      "clear": {
+        "title": "Clear the diagram?",
+        "content": "Whatever is not saved to the library or exported will be lost."
       },
       "filenameSuggestion": {
         "title": "Pack filename may be updated",
@@ -309,6 +356,27 @@
         }
       }
     },
+    "deviceCheck": {
+      "title": "Device check",
+      "nothing": "Nothing left to deal with.",
+      "indexProblem": {
+        "UNREADABLE": "The list of packs of the device is missing or cannot be read.",
+        "DAMAGED": "The list of packs of the device is damaged, probably because it was unplugged during a write.",
+        "EMPTY": "The device holds content, but its list of packs is empty.",
+        "advice": "Do not add or remove anything for now: the packs are probably still on the device, and STUdio cannot tell them from what an interrupted transfer left. If this device really has no pack, add one to go on."
+      },
+      "restorable": "STUdio kept a list of this device's packs. One of them is still there, and can be listed again:",
+      "restorable_plural": "STUdio kept a list of this device's packs. {{count}} of them are still there, and can be listed again:",
+      "restoreIndex": "Restore the list of packs",
+      "putBack": "Put back in the list",
+      "incomplete": "These packs are on the device, but some of their files are missing or damaged, usually after an interrupted transfer. Move what remains to this computer, then add the pack again from the library.",
+      "leftovers": "The device holds data that belongs to none of its packs, for instance after an interrupted transfer. It takes up space and can prevent a pack from being added. Moving it to this computer keeps a copy. Make sure no other tool is adding a pack to the device.",
+      "folder": "Folder",
+      "index": "Temporary list of packs",
+      "setAside": "Move to this computer",
+      "missing": "These packs are listed on the device, but their content is not there. Add them again from the library, or remove them from the list.",
+      "removeEntry": "Remove from the list"
+    },
     "library": {
       "removeFromDevice": {
         "title": "Confirm removal",
@@ -328,6 +396,12 @@
         "contentMismatch": "<p>A device-compatible instance of this story pack is already in the library, but STUdio has checked it: it was not made from the pack the library holds now, so it would not send what you have.</p><p>Convert that pack again, or send the existing instance anyway if that is what you want.</p><p>(The converted pack will be stored in the local library)</p>",
         "convert": "Convert again",
         "transfer": "Send the existing one",
+        "cancel": "Cancel"
+      },
+      "askConfirmDowngrade": {
+        "title": "Send an older version?",
+        "content": "The device holds version {{deviceVersion}} of this story; you are about to replace it with version {{version}}. The device keeps one copy per story, so the newer one would be gone from it. If your library does not hold it, copy it there first.",
+        "replace": "Replace with the older version",
         "cancel": "Cancel"
       }
     },

@@ -51,3 +51,45 @@ export const addToLibrary = (uuid, driver) => {
     })
         .then(handleJsonOrError);
 };
+
+/** Where a transfer stands: {done: false}, or {done: true, success, reason}. */
+export const fetchTransferState = (transferId) => {
+    return fetch('/api/device/transfers/' + encodeURIComponent(transferId))
+        .then(handleJsonOrError);
+};
+
+/** What the device holds that its index does not account for: {leftovers, missing, incomplete}, or {indexProblem, restorable}. */
+export const fetchDeviceCheck = () => {
+    return fetch('/api/device/check')
+        .then(handleJsonOrError);
+};
+
+/** Moves a leftover to this computer. Answers with the folder it is now in. */
+export const setAside = (name) => {
+    return fetch('/api/device/setAside', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: JSON.stringify({name})
+    })
+        .then(handleJsonOrError);
+};
+
+/** Gives back to the device its last known list of packs. Answers with how many it names. */
+export const restoreIndex = () => {
+    return fetch('/api/device/restoreIndex', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: '{}'
+    })
+        .then(handleJsonOrError);
+};
+
+/** Lists again a leftover recognised as a pack this device had. */
+export const putBack = (name) => {
+    return fetch('/api/device/putBack', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: JSON.stringify({name})
+    })
+        .then(handleJsonOrError);
+};

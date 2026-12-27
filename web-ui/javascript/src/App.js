@@ -9,7 +9,6 @@ import { connect } from 'react-redux';
 import { ToastContainer, toast } from 'react-toastify';
 import {createEventBusChannel, CHANNEL_OPEN, CHANNEL_CLOSED} from './services/eventBusChannel';
 import { withTranslation } from 'react-i18next';
-import marked from 'marked';
 import 'react-toastify/dist/ReactToastify.css';
 import Switch from "react-switch";
 
@@ -32,9 +31,13 @@ import {
     setAnnounceOptOut,
     setAllowEnriched
 } from "./actions";
+import {displayedLanguage} from "./utils/language";
 import {generateFilename} from "./utils/packs";
+import {renderMarkdown} from "./utils/html";
 import {
-    LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN
+    LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN,
+    safeGetItem,
+    safeSetItem
 } from "./utils/storage";
 
 import './App.css';
@@ -71,8 +74,8 @@ class App extends React.Component {
         // URL '...' is invalid"), so '/eventbus' would throw at construction. The origin still
         // follows whatever host and port served the page, which is the point.
         console.log("Setting up vert.x event bus channel...");
-        const eventBusOrigin = process.env.REACT_APP_EVENTBUS_ORIGIN || window.location.origin;
-        const channel = createEventBusChannel(eventBusOrigin + '/eventbus', {
+        // Under `yarn start` the development server proxies /eventbus to the backend (setupProxy.js).
+        const channel = createEventBusChannel(window.location.origin + '/eventbus', {
             onStateChange: state => this.onChannelStateChange(state)
         });
 
@@ -142,7 +145,7 @@ class App extends React.Component {
         if (nextProps.evergreen.announce !== this.props.evergreen.announce && nextProps.evergreen.announce !== null) {
             // Check last announce display time in local storage and compare to announce time
             let announceTime = Date.parse(nextProps.evergreen.announce.date);
-            let lastAnnounceShown = localStorage.getItem(LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN) || 0;
+            let lastAnnounceShown = safeGetItem(LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN) || 0;
             console.log('announce: ' + announceTime);
             console.log('last shown: ' + lastAnnounceShown);
             if (announceTime > lastAnnounceShown) {
@@ -167,7 +170,7 @@ class App extends React.Component {
     };
 
     dismissAnnounceDialog = () => {
-        localStorage.setItem(LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN, Date.now());
+        safeSetItem(LOCAL_STORAGE_ANNOUNCE_LAST_SHOWN, Date.now());
         this.setState({announce: null});
     };
 
@@ -201,7 +204,7 @@ class App extends React.Component {
                     {this.state.announce && <Modal id={`announce-dialog`}
                                                    className="announce-dialog"
                                                    title={"\uD83E\uDD41 \uD83E\uDD41 \uD83E\uDD41"}
-                                                   content={<div dangerouslySetInnerHTML={{__html: marked(this.state.announce)}} ></div>}
+                                                   content={<div dangerouslySetInnerHTML={{__html: renderMarkdown(this.state.announce)}} ></div>}
                                                    buttons={[
                                                        { label: t('dialogs.announce.optout'), onClick: this.announceOptOut },
                                                        { label: t('dialogs.shared.ok'), onClick: this.dismissAnnounceDialog }
@@ -212,8 +215,8 @@ class App extends React.Component {
                                                    className="settings-dialog"
                                                    title={t('dialogs.settings.title')}
                                                    content={<div>
-                                                       <div><span>{t('dialogs.settings.announceOptOut')}</span><Switch onChange={this.onAnnounceOptOutChanged} checked={this.props.settings.announceOptOut} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
-                                                       <div><span>{t('dialogs.settings.allowEnriched')}</span><Switch onChange={this.onAllowEnrichedChanged} checked={this.props.settings.allowEnriched} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
+                                                       <div><span>{t('dialogs.settings.announceOptOut')}</span><Switch aria-label={t('dialogs.settings.announceOptOut')} onChange={this.onAnnounceOptOutChanged} checked={this.props.settings.announceOptOut} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
+                                                       <div><span>{t('dialogs.settings.allowEnriched')}</span><Switch aria-label={t('dialogs.settings.allowEnriched')} onChange={this.onAllowEnrichedChanged} checked={this.props.settings.allowEnriched} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
                                                    </div>}
                                                    buttons={[
                                                        { label: t('dialogs.shared.ok'), onClick: this.dismissSettingsDialog}
@@ -223,17 +226,17 @@ class App extends React.Component {
                     {this.state.viewer}
                     <header className="App-header">
                         <div className="flags">
-                            <span title="Français" role="img" aria-label="FR" onClick={() => i18n.changeLanguage('fr')}>🇫🇷&nbsp;</span>
-                            <span title="English" role="img" aria-label="GB" onClick={() => i18n.changeLanguage('en')}>🇬🇧&nbsp;</span>
-                            <span title={t('header.buttons.settings')} className="btn glyphicon glyphicon-wrench" onClick={this.showSettings}/>
+                            <button type="button" title="Français" aria-label="Français" lang="fr" aria-pressed={displayedLanguage(i18n.language) === 'fr'} onClick={() => i18n.changeLanguage('fr')}><span role="img" aria-label="Français">🇫🇷</span></button>
+                            <button type="button" title="English" aria-label="English" lang="en" aria-pressed={displayedLanguage(i18n.language) === 'en'} onClick={() => i18n.changeLanguage('en')}><span role="img" aria-label="English">🇬🇧</span></button>
+                            <button type="button" title={t('header.buttons.settings')} aria-label={t('header.buttons.settings')} className="btn glyphicon glyphicon-wrench" onClick={this.showSettings}/>
                         </div>
                         <div  className="welcome">
                             {t('header.welcome')}
                             {this.props.evergreen.version && <span className="version"> ({this.props.evergreen.version})</span>}
                         </div>
                         <div className="controls">
-                            <span title={t('header.buttons.library')} className={`btn glyphicon glyphicon-film ${this.state.shown === 'library' && 'active'}`} onClick={this.showLibrary}/>
-                            <span title={t('header.buttons.editor')} className={`btn glyphicon glyphicon-edit ${this.state.shown === 'editor' && 'active'}`} onClick={this.showEditor}/>
+                            <button type="button" title={t('header.buttons.library')} aria-label={t('header.buttons.library')} aria-pressed={this.state.shown === 'library'} className={`btn glyphicon glyphicon-film ${this.state.shown === 'library' && 'active'}`} onClick={this.showLibrary}/>
+                            <button type="button" title={t('header.buttons.editor')} aria-label={t('header.buttons.editor')} aria-pressed={this.state.shown === 'editor'} className={`btn glyphicon glyphicon-edit ${this.state.shown === 'editor' && 'active'}`} onClick={this.showEditor}/>
                         </div>
                     </header>
                     {this.state.shown === 'library' && <PackLibrary/>}

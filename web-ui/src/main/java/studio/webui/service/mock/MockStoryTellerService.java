@@ -16,6 +16,7 @@ import studio.core.v1.model.metadata.StoryPackMetadata;
 import studio.core.v1.reader.binary.BinaryStoryPackReader;
 import studio.metadata.DatabaseMetadataService;
 import studio.webui.service.IStoryTellerService;
+import studio.webui.service.TransferTracker;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -24,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -32,17 +34,20 @@ import java.util.stream.Stream;
 public class MockStoryTellerService implements IStoryTellerService {
 
     public static final String MOCKED_DEVICE_PATH = "/.studio/device/";
+    private static final String PACK_FILE_EXTENSION = ".pack";
+    /** Not a pack file, so the listing skips it on its own. */
+    private static final String PACK_ORDER_FILE = ".order";
     private static final int BUFFER_SIZE = 1024 * 1024 * 10;
 
     private final Logger LOGGER = LoggerFactory.getLogger(MockStoryTellerService.class);
 
-    private final EventBus eventBus;
+    private final TransferTracker transfers;
 
     private final DatabaseMetadataService databaseMetadataService;
 
 
     public MockStoryTellerService(EventBus eventBus, DatabaseMetadataService databaseMetadataService) {
-        this.eventBus = eventBus;
+        this.transfers = new TransferTracker(eventBus);
         this.databaseMetadataService = databaseMetadataService;
 
         LOGGER.info("Setting up mocked story teller service");
@@ -87,7 +92,10 @@ public class MockStoryTellerService implements IStoryTellerService {
         if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
             return CompletableFuture.completedFuture(new JsonArray());
         } else {
-            // List binary pack files in mocked device folder
+            // List binary pack files in mocked device folder, in the order last submitted through
+            // reorderPacks. The sort is stable, so packs the order does not name keep the order the
+            // filesystem gave them.
+            List<String> order = packOrder();
             try (Stream<Path> paths = Files.walk(Paths.get(devicePath()))) {
                 return CompletableFuture.completedFuture(new JsonArray(
                                 paths
@@ -97,6 +105,7 @@ public class MockStoryTellerService implements IStoryTellerService {
                                         ))
                                         .filter(Optional::isPresent)
                                         .map(Optional::get)
+                                        .sorted(Comparator.comparingInt(pack -> order.indexOf(pack.getString("uuid"))))
                                         .collect(Collectors.toList())
                         )
                 );
@@ -140,7 +149,7 @@ public class MockStoryTellerService implements IStoryTellerService {
         if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
             return CompletableFuture.completedFuture(Optional.empty());
         } else {
-            String transferId = UUID.randomUUID().toString();
+            String transferId = transfers.start();
             // Perform transfer asynchronously, and send events on eventbus to monitor progress and end of transfer
             Timer timer = new Timer();
             timer.schedule(new TimerTask() {
@@ -149,8 +158,7 @@ public class MockStoryTellerService implements IStoryTellerService {
                     // Make sure the device does not already contain this pack
                     File destFile = new File(devicePath() + "/" + uuid + ".pack");
                     if (destFile.exists()) {
-                        LOGGER.error("Cannot add pack to mocked device because the folder already contains this pack");
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, new IOException("Cannot add pack to mocked device because the folder already contains this pack"));
                         return;
                     }
                     try (
@@ -164,22 +172,22 @@ public class MockStoryTellerService implements IStoryTellerService {
                         while ((n = input.read(buffer)) != -1) {
                             output.write(buffer, 0, n);
                             count += n;
-                            // Send events on eventbus to monitor progress
                             double p = count / (double) fileSize;
                             LOGGER.debug("Pack copy progress... " + count + " / " + fileSize + " (" + p + ")");
-                            eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
+                            transfers.progress(transferId, p);
                         }
-                        // Send event on eventbus to signal end of transfer
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
+                        transfers.done(transferId, null);
                     } catch (IOException e) {
-                        LOGGER.error("Failed to add pack to mocked device", e);
-                        // Send event on eventbus to signal transfer failure
-                        eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, e);
                     }
                 }
             }, 1000);
             return CompletableFuture.completedFuture(Optional.of(transferId));
         }
+    }
+
+    public JsonObject transferState(String transferId) {
+        return transfers.state(transferId);
     }
 
     public CompletableFuture<Boolean> deletePack(String uuid) {
@@ -204,9 +212,64 @@ public class MockStoryTellerService implements IStoryTellerService {
         }
     }
 
+    /**
+     * Records the order the packs should be listed in.
+     *
+     * <p>The mocked device is one file per pack and a folder listing has no order of its own, so the
+     * order is written to a file beside them — which is what a real device does too, in its own pack
+     * index.
+     *
+     * <p>The guard is the one {@code FsStoryTellerAsyncDriver.reorderPacks} applies: every submitted
+     * UUID must be on the device, and nothing requires the converse, so a partial list is honoured.
+     * Copying that rather than improving on it is deliberate: dev mode is the only way to exercise
+     * this without hardware, and a mock that behaved better would hide the real device's surprises.
+     */
     public CompletableFuture<Boolean> reorderPacks(List<String> uuids) {
-        // Not supported
-        return CompletableFuture.completedFuture(false);
+        File deviceFolder = new File(devicePath());
+        if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        Set<String> onDevice = packUuidsOnDevice();
+        if (!onDevice.containsAll(uuids)) {
+            LOGGER.error("Cannot reorder packs on mocked device: the list names a pack it does not hold");
+            return CompletableFuture.completedFuture(false);
+        }
+        try {
+            Files.write(Paths.get(devicePath(), PACK_ORDER_FILE), uuids, StandardCharsets.UTF_8);
+            return CompletableFuture.completedFuture(true);
+        } catch (IOException e) {
+            LOGGER.error("Failed to write pack order on mocked device", e);
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    private Set<String> packUuidsOnDevice() {
+        File[] files = new File(devicePath()).listFiles();
+        if (files == null) {
+            return Collections.emptySet();
+        }
+        return Arrays.stream(files)
+                .map(File::getName)
+                .filter(name -> name.endsWith(PACK_FILE_EXTENSION))
+                .map(name -> name.substring(0, name.length() - PACK_FILE_EXTENSION.length()))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * The order last submitted, or an empty list when none has been. A pack missing from it sorts by
+     * {@code indexOf == -1} and therefore lands at the front, exactly as it does on a real device.
+     */
+    private List<String> packOrder() {
+        Path orderFile = Paths.get(devicePath(), PACK_ORDER_FILE);
+        if (!Files.isRegularFile(orderFile)) {
+            return Collections.emptyList();
+        }
+        try {
+            return Files.readAllLines(orderFile, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOGGER.error("Failed to read pack order from mocked device", e);
+            return Collections.emptyList();
+        }
     }
 
     public CompletableFuture<Optional<String>> extractPack(String uuid, File destFile) {
@@ -215,7 +278,7 @@ public class MockStoryTellerService implements IStoryTellerService {
         if (!deviceFolder.exists() || !deviceFolder.isDirectory()) {
             return CompletableFuture.completedFuture(Optional.empty());
         } else {
-            String transferId = UUID.randomUUID().toString();
+            String transferId = transfers.start();
             // Perform transfer asynchronously, and send events on eventbus to monitor progress and end of transfer
             Timer timer = new Timer();
             timer.schedule(new TimerTask() {
@@ -225,8 +288,7 @@ public class MockStoryTellerService implements IStoryTellerService {
                     if (packFile.exists()) {
                         // Check that the destination is available
                         if (destFile.exists()) {
-                            LOGGER.error("Cannot extract pack from mocked device because the destination file already exists");
-                            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, new IOException("Cannot extract pack from mocked device because the destination file already exists"));
                             return;
                         }
                         try (
@@ -240,21 +302,16 @@ public class MockStoryTellerService implements IStoryTellerService {
                             while ((n = input.read(buffer)) != -1) {
                                 output.write(buffer, 0, n);
                                 count += n;
-                                // Send events on eventbus to monitor progress
                                 double p = count / (double) fileSize;
                                 LOGGER.debug("Pack copy progress... " + count + " / " + fileSize + " (" + p + ")");
-                                eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
+                                transfers.progress(transferId, p);
                             }
-                            // Send event on eventbus to signal end of transfer
-                            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
+                            transfers.done(transferId, null);
                         } catch (IOException e) {
-                            LOGGER.error("Failed to extract pack from mocked device", e);
-                            // Send event on eventbus to signal transfer failure
-                            eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, e);
                         }
                     } else {
-                        LOGGER.error("Cannot extract pack from mocked device because it is not in the folder");
-                        eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                        transfers.done(transferId, new IOException("Cannot extract pack from mocked device because it is not in the folder"));
                     }
                 }
             }, 1000);
@@ -280,6 +337,26 @@ public class MockStoryTellerService implements IStoryTellerService {
                         .put("official", metadata.isOfficial())
                 )
                 .orElse(json);
+    }
+
+    public CompletableFuture<JsonObject> check() {
+        return CompletableFuture.completedFuture(new JsonObject()
+                .put("leftovers", new JsonArray())
+                .put("missing", new JsonArray())
+                .put("incomplete", new JsonArray())
+                .put("restorable", new JsonArray()));
+    }
+
+    public CompletableFuture<String> setAside(String name) {
+        return CompletableFuture.failedFuture(new IOException("Not a leftover of this device: " + name));
+    }
+
+    public CompletableFuture<Integer> restoreIndex() {
+        return CompletableFuture.failedFuture(new IOException("Nothing to restore"));
+    }
+
+    public CompletableFuture<Boolean> putBack(String name) {
+        return CompletableFuture.failedFuture(new IOException("Not a pack this device had: " + name));
     }
 
     public CompletableFuture<Void> dump(String outputPath) {

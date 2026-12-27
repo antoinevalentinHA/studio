@@ -7,6 +7,8 @@
 package studio.webui;
 
 import io.vertx.core.AbstractVerticle;
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.logging.Logger;
@@ -27,9 +29,9 @@ import studio.webui.api.LibraryController;
 import studio.webui.service.*;
 import studio.webui.service.mock.MockStoryTellerService;
 
-import java.awt.*;
 import java.net.URI;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public class MainVerticle extends AbstractVerticle {
 
@@ -73,7 +75,42 @@ public class MainVerticle extends AbstractVerticle {
         return "127.0.0.1";
     }
 
+    /** The default. {@link #listenPort()} is what the server actually uses. */
     static final int LISTEN_PORT = 8080;
+
+    /**
+     * The origins the API answers, as the pattern {@link CorsHandler} matches whole: exactly the
+     * origin this server serves, under the two names it is reached by — {@code localhost}, which the
+     * application opens in the browser, and {@link #listenHost()}, which a user may type instead —
+     * on {@link #listenPort()} and no other port.
+     *
+     * <p>Derived from what the server serves rather than written as a pattern over {@code localhost}.
+     * The pattern this replaces, {@code http://localhost:.*}, had both faults the derivation removes:
+     * it trusted every port of the machine, so any page on a {@code localhost} origin (another
+     * project's development server, a local tool with an XSS) could drive this unauthenticated API;
+     * and it refused {@code http://127.0.0.1:8080}, the address the server binds, so a user who typed
+     * it got reads that worked and every state-changing call refused, because a browser sends
+     * {@code Origin} on a POST even when it is same-origin.
+     *
+     * <p>No exception for the development server. {@code yarn start} serves the page from its own
+     * port, but its proxy carries {@code /api} and {@code /eventbus} to this server and rewrites the
+     * {@code Origin} it forwards to this one (see {@code src/setupProxy.js}), so one configuration
+     * holds in every environment. {@code [::1]} is not listed: the server binds an IPv4 address, so
+     * nothing reaches it under that name.
+     *
+     * <p>Worked out in issue #46. A method, like {@link #listenHost()}, so that the test reads the
+     * value production uses rather than a copy inlined at compile time.
+     */
+    static String allowedOrigins() {
+        return "http://(localhost|" + Pattern.quote(listenHost()) + ")"
+                // A browser leaves out the port that goes without saying
+                + (listenPort() == 80 ? "(:80)?" : ":" + listenPort());
+    }
+
+    /** The port to listen on: {@value #LISTEN_PORT}, unless {@code studio.port} says otherwise. */
+    static int listenPort() {
+        return ServerPort.configured(LISTEN_PORT);
+    }
 
     private final Logger LOGGER = LoggerFactory.getLogger(MainVerticle.class);
 
@@ -83,7 +120,18 @@ public class MainVerticle extends AbstractVerticle {
     private IStoryTellerService storyTellerService;
 
     @Override
-    public void start() {
+    public void start(Promise<Void> startPromise) {
+
+        int port = listenPort();
+        URI address = URI.create("http://localhost:" + port);
+
+        // Asked before anything else is started. The services below open the USB stack and the
+        // library: an instance that can never serve a page must not hold either of them. It used to
+        // do exactly that — the bind failure was ignored, the application reported a successful
+        // start, opened the browser on whatever else was listening there, and stayed alive.
+        if (givesUpBecausePortIsTaken(port, address, startPromise)) {
+            return;
+        }
 
         // Service that manages pack metadata
         databaseMetadataService = new DatabaseMetadataService(false);
@@ -106,7 +154,7 @@ public class MainVerticle extends AbstractVerticle {
         Router router = Router.router(vertx);
 
         // Handle cross-origin calls
-        router.route().handler(CorsHandler.create("http://localhost:.*")
+        router.route().handler(CorsHandler.create(allowedOrigins())
                 .allowedMethods(Set.of(
                         HttpMethod.GET,
                         HttpMethod.POST
@@ -151,20 +199,55 @@ public class MainVerticle extends AbstractVerticle {
             errorHandler.handle(ctx);
         });
 
-        // Start HTTP server
-        vertx.createHttpServer().requestHandler(router).listen(LISTEN_PORT, listenHost());
-        // Automatically open URL in browser, unless instructed otherwise
-        String openBrowser = System.getProperty("studio.open", "true");
-        if (Boolean.valueOf(openBrowser)) {
-            LOGGER.info("Opening URL in default browser...");
-            if (Desktop.isDesktopSupported()) {
-                try {
-                    Desktop.getDesktop().browse(new URI("http://localhost:8080"));
-                } catch (Exception e) {
-                    LOGGER.error("Failed to open URL in default browser", e);
+        // Start HTTP server. The application has started once the server is bound, and not before.
+        vertx.createHttpServer().requestHandler(router).listen(port, listenHost(), listening -> {
+            if (listening.succeeded()) {
+                LOGGER.info("STUdio is ready: " + address);
+                openBrowserUnlessDisabled(address);
+                startPromise.complete();
+            } else {
+                LOGGER.error("Failed to start the HTTP server", listening.cause());
+                // Two launches at the same moment both find the port free. Only one gets it.
+                if (!givesUpBecausePortIsTaken(port, address, startPromise)) {
+                    startPromise.fail(listening.cause());
                 }
             }
+        });
+    }
+
+    /** @return whether something is on the port, in which case the start has been failed, or will be. */
+    private boolean givesUpBecausePortIsTaken(int port, URI address, Promise<Void> startPromise) {
+        switch (ServerPort.occupantOf(listenHost(), port)) {
+            case STUDIO:
+                LOGGER.info("STUdio is already running. Opening it instead of starting a second one: " + address);
+                // Failing the deployment ends this process, so not before the browser has been asked
+                openBrowserUnlessDisabled(address).onComplete(asked ->
+                        startPromise.fail(new AlreadyRunningException(address)));
+                return true;
+            case OTHER:
+                startPromise.fail(portTaken(port));
+                return true;
+            default:
+                return false;
         }
+    }
+
+    private static String portTaken(int port) {
+        return "Port " + port + " is already used by another application. Close it, or start STUdio on"
+                + " another port by setting STUDIO_OPTS=-D" + ServerPort.PORT_PROP + "=<port>";
+    }
+
+    /** Completes once the browser has been asked to open, whether or not it did. */
+    private Future<Boolean> openBrowserUnlessDisabled(URI address) {
+        // Automatically open URL in browser, unless instructed otherwise
+        if (!Boolean.parseBoolean(System.getProperty("studio.open", "true"))) {
+            return Future.succeededFuture(false);
+        }
+        LOGGER.info("Opening URL in default browser...");
+        Promise<Boolean> opened = Promise.promise();
+        // Off the event loop: starting a browser goes through the desktop environment
+        vertx.executeBlocking(done -> done.complete(new BrowserOpener().open(address)), opened);
+        return opened.future();
     }
 
     private SockJSHandler eventBusHandler() {

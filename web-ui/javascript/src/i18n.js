@@ -9,6 +9,13 @@ import Backend from 'i18next-xhr-backend';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
+import {displayedLanguage} from './utils/language';
+
+// What is displayed, for screen readers to pronounce it: the page was served as English
+i18n.on('languageChanged', language => {
+    document.documentElement.lang = displayedLanguage(language);
+});
+
 i18n
     // load translation using xhr -> /locales/<lang>/<ns>.json
     .use(Backend)
@@ -19,6 +26,8 @@ i18n
     // init i18next
     .init({
         fallbackLng: 'en',
+        // "fr-FR" is "fr" here: do not ask for a file that does not exist
+        load: 'languageOnly',
         backend: {
             loadPath: '/locales/{{lng}}/{{ns}}.json',
         },

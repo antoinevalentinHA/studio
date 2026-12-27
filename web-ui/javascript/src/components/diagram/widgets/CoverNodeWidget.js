@@ -15,6 +15,7 @@ import CoverNodeModel from "../models/CoverNodeModel";
 import {setViewerAction, setViewerDiagram, setViewerStage, showViewer} from "../../../actions";
 import EditableText from "./composites/EditableText";
 import StudioPortWidget from "./StudioPortWidget";
+import {asButton} from "./composites/asButton";
 
 
 class CoverNodeWidget extends React.Component {
@@ -190,7 +191,7 @@ class CoverNodeWidget extends React.Component {
     render() {
         const { t } = this.props;
         return (
-            <div className={`studio-node user-friendly-node cover-node ${this.props.selected && 'selected'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
+            <div role="group" aria-label={this.props.node.getName()} className={`studio-node user-friendly-node cover-node ${this.props.selected && 'selected'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
                 <div className="node-header">
                     <span className="dropzone glyphicon glyphicon-book" title={t('editor.tray.cover')}/>
                 </div>
@@ -199,7 +200,7 @@ class CoverNodeWidget extends React.Component {
                         <div className="ellipsis">
                             <EditableText value={this.props.node.getName()} onChange={this.editName} engine={this.props.diagramEngine}/>
                         </div>
-                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} title={t('editor.diagram.stage.preview')} onClick={this.openViewer}>
+                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} {...asButton(t('editor.diagram.stage.preview'), {disabled: !this.isPreviewable()})} onClick={this.openViewer}>
                             <span className="glyphicon glyphicon-eye-open"/>
                         </div>
                     </div>
@@ -211,10 +212,10 @@ class CoverNodeWidget extends React.Component {
                                  onClick={this.showImageFileSelector}
                                  onDrop={this.onDropImage}
                                  onDragOver={event => { event.preventDefault(); }}>
-                                {!this.props.node.getImage() && <span className="dropzone glyphicon glyphicon-picture"/>}
+                                {!this.props.node.getImage() && <span className="dropzone glyphicon glyphicon-picture" {...asButton(t('editor.diagram.stage.image'))}/>}
                                 {this.props.node.getImage() && <>
-                                    <div className="delete" title={t('editor.diagram.stage.resetImage')} onClick={this.resetImage}/>
-                                    <img src={this.props.node.getImage()} alt="" className="dropzone"/>
+                                    <div className="delete" {...asButton(t('editor.diagram.stage.resetImage'))} onClick={this.resetImage}/>
+                                    <img src={this.props.node.getImage()} className="dropzone" alt={t('editor.diagram.stage.image')} {...asButton(t('editor.diagram.stage.image'))}/>
                                 </>}
                             </div>
                         </div>
@@ -225,10 +226,10 @@ class CoverNodeWidget extends React.Component {
                                  onClick={this.showAudioFileSelector}
                                  onDrop={this.onDropAudio}
                                  onDragOver={event => { event.preventDefault(); }}>
-                                {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music"/>}
+                                {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music" {...asButton(t('editor.diagram.stage.audio'))}/>}
                                 {this.props.node.getAudio() && <>
-                                    <div className="delete" title={t('editor.diagram.stage.resetAudio')} onClick={this.resetAudio}/>
-                                    <span className="dropzone glyphicon glyphicon-play"/>
+                                    <div className="delete" {...asButton(t('editor.diagram.stage.resetAudio'))} onClick={this.resetAudio}/>
+                                    <span className="dropzone glyphicon glyphicon-play" {...asButton(t('editor.diagram.stage.audio'))}/>
                                 </>}
                             </div>
                         </div>

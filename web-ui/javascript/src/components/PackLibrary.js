@@ -23,18 +23,24 @@ import {
     actionLoadSampleInEditor,
     setAllowEnriched
 } from "../actions";
+import {movePack} from "../utils/order";
+import PackAction, {packName} from "./PackAction";
 import {AppContext} from "../AppContext";
+import DeviceCheck from "./DeviceCheck";
 import Modal from "./Modal";
 import {
-    LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT
+    LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT,
+    safeGetItem
 } from "../utils/storage";
-import {chooseDropAction, applyProvenanceVerdict} from "../utils/packs";
+import {sanitizeHtml} from "../utils/html";
+import {parseJson} from "../utils/json";
+import {chooseDropAction, applyProvenanceVerdict, currentVersion, isDowngrade} from "../utils/packs";
 import {verifyConversion} from "../services/library";
 
 import './PackLibrary.css';
 
 
-class PackLibrary extends React.Component {
+export class PackLibrary extends React.Component {
 
     constructor(props) {
         super(props);
@@ -54,6 +60,7 @@ class PackLibrary extends React.Component {
             dragging: null,
             reordering: null,
             beforeReordering: null,
+            moving: false,
             allowEnrichedDialog: {
                 show: false,
                 data: null
@@ -61,9 +68,16 @@ class PackLibrary extends React.Component {
             confirmConversionDialog: {
                 show: false,
                 data: null
+            },
+            confirmDowngradeDialog: {
+                show: false,
+                data: null
             }
         };
     }
+
+    deviceTitle = React.createRef();
+    libraryTitle = React.createRef();
 
     componentDidMount() {
         this.setState({
@@ -71,6 +85,60 @@ class PackLibrary extends React.Component {
             library: this.props.library
         });
     }
+
+    componentWillUnmount() {
+        this.stopDeviceAutoScroll();
+    }
+
+    /*
+     * The device list is a scrolling box that shows only a few tiles at a time -- at common window
+     * widths its grid is a single column, so a dozen packs stack well past the fold. A drag raises
+     * dragenter only for tiles the pointer actually reaches, and the browser's own drag scrolling
+     * does not drive an inner scroll container, so without this a pack could only ever be dropped
+     * beside a tile that was already on screen.
+     *
+     * Driven by a frame loop rather than by dragover alone: dragover stops firing while the pointer
+     * is held still, which is exactly what someone does when waiting for a list to scroll.
+     */
+    deviceAutoScrollSpeed = (zone, pointerY) => {
+        const EDGE = 80;
+        const MAX_PER_FRAME = 18;
+        const rect = zone.getBoundingClientRect();
+        const fromTop = pointerY - rect.top;
+        const fromBottom = rect.bottom - pointerY;
+        if (fromTop < EDGE) {
+            return -Math.ceil(MAX_PER_FRAME * (EDGE - Math.max(fromTop, 0)) / EDGE);
+        }
+        if (fromBottom < EDGE) {
+            return Math.ceil(MAX_PER_FRAME * (EDGE - Math.max(fromBottom, 0)) / EDGE);
+        }
+        return 0;
+    };
+
+    updateDeviceAutoScroll = (zone, pointerY) => {
+        this.autoScrollZone = zone;
+        this.autoScrollSpeed = this.deviceAutoScrollSpeed(zone, pointerY);
+        if (this.autoScrollSpeed !== 0 && !this.autoScrollFrame) {
+            const step = () => {
+                if (!this.autoScrollZone || this.autoScrollSpeed === 0) {
+                    this.autoScrollFrame = null;
+                    return;
+                }
+                this.autoScrollZone.scrollTop += this.autoScrollSpeed;
+                this.autoScrollFrame = window.requestAnimationFrame(step);
+            };
+            this.autoScrollFrame = window.requestAnimationFrame(step);
+        }
+    };
+
+    stopDeviceAutoScroll = () => {
+        if (this.autoScrollFrame) {
+            window.cancelAnimationFrame(this.autoScrollFrame);
+        }
+        this.autoScrollFrame = null;
+        this.autoScrollZone = null;
+        this.autoScrollSpeed = 0;
+    };
 
     componentWillReceiveProps(nextProps, nextContext) {
         console.log(nextProps);
@@ -82,13 +150,23 @@ class PackLibrary extends React.Component {
 
     onDropPackIntoDevice = (event) => {
         event.preventDefault();
+        this.stopDeviceAutoScroll();
         let packData = event.dataTransfer.getData("local-library-pack");
         if (!packData) {
             // Ignore missing node data
             return;
         }
-        var data = JSON.parse(packData);
+        var data = parseJson(packData);
+        if (!data) {
+            // A payload that is not JSON: not something this handler produced, so nothing to do
+            return;
+        }
 
+        this.sendToDevice(data);
+    };
+
+    /** Sends a pack of the library to the device, converting it first if needed. */
+    sendToDevice = (data) => {
         const driverFormat = this.state.device.metadata.driver;
         // Which artefact goes to the device is decided in utils/packs. It compares no timestamps and
         // selects on more than format: nothing records which source a conversion output came from,
@@ -113,7 +191,7 @@ class PackLibrary extends React.Component {
         if (action === 'convert') {   // No compatible pack: convert the source
             console.log('pack must be converted for driver: %s', driverFormat);
             // Ask for enriched raw format preference
-            if (driverFormat === 'raw' && localStorage.getItem(LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT) === null) {
+            if (driverFormat === 'raw' && safeGetItem(LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT) === null) {
                 this.setState({
                     allowEnrichedDialog: {
                         show: true,
@@ -121,11 +199,7 @@ class PackLibrary extends React.Component {
                     }
                 });
             } else {
-                // Pack is converted and stored in the local library, then transferred to the device
-                this.props.convertPackInLibrary(source.uuid, source.path, driverFormat, this.props.settings.allowEnriched, this.context)
-                    .then(path => {
-                        this.doAddToDevice({...source, format: driverFormat}, path);
-                    });
+                this.convertAndSend(source, driverFormat, this.props.settings.allowEnriched);
             }
             return;
         }
@@ -163,62 +237,76 @@ class PackLibrary extends React.Component {
     };
 
     doAddToDevice = (data, path) => {
+        // Every path to the device funnels through here, so this is where a version going backwards
+        // is caught. The device has one slot per UUID and no notion of version: sending a v1 over the
+        // v2 it holds silently replaces the newer story. The user may mean it; they are asked.
+        const onDevice = this.state.device.packs.find(p => p.uuid === data.uuid);
+        if (isDowngrade(this.state.device.packs, data.uuid, data.version)) {
+            this.setState({
+                confirmDowngradeDialog: {
+                    show: true,
+                    data: { pack: data, path, deviceVersion: onDevice.version }
+                }
+            });
+            return;
+        }
+        this.doTransferToDevice(data, path);
+    };
+
+    doTransferToDevice = (data, path) => {
         // Transfer pack and show progress
         this.props.addFromLibrary(data.uuid, path, data.format, this.state.device.metadata.driver, this.context);
     };
 
-    dismissEnrichedDialog = (allow) => {
+    dismissConfirmDowngradeDialog = (replace) => {
         return () => {
+            const { pack, path } = this.state.confirmDowngradeDialog.data;
+            this.setState({ confirmDowngradeDialog: { show: false, data: null } });
+            if (replace) {
+                this.doTransferToDevice(pack, path);
+            }
+        };
+    };
+
+    /** Pack is converted and stored in the local library, then transferred to the device. */
+    convertAndSend = (pack, format, allowEnriched) => {
+        return this.props.convertPackInLibrary(pack.uuid, pack.path, format, allowEnriched, this.context)
+            .then(path => {
+                // The failure of a conversion has been reported, and leaves nothing to transfer
+                if (path) {
+                    this.doAddToDevice({...pack, format}, path);
+                }
+            });
+    };
+
+    closeEnrichedDialog = () => {
+        this.setState({allowEnrichedDialog: {show: false, data: null}});
+    };
+
+    answerEnrichedDialog = (allow) => {
+        return () => {
+            // Taken before the dialog closes, which it does first: a conversion lasts long enough
+            // for a second click
+            const {pack, format, addToDevice} = this.state.allowEnrichedDialog.data;
+            this.closeEnrichedDialog();
             this.props.setAllowEnriched(allow);
-            // Pack is converted and stored in the local library, then transferred to the device
-            this.props.convertPackInLibrary(this.state.allowEnrichedDialog.data.pack.uuid, this.state.allowEnrichedDialog.data.pack.path, this.state.allowEnrichedDialog.data.format, allow, this.context)
-                .then(path => {
-                    if (this.state.allowEnrichedDialog.data.addToDevice) {
-                        return this.doAddToDevice(this.state.allowEnrichedDialog.data.pack, path);
-                    }
-                })
-                .then(() => {
-                    this.setState({
-                        allowEnrichedDialog: {
-                            show: false,
-                            data: null
-                        }
-                    });
-                });
+            if (addToDevice) {
+                this.convertAndSend(pack, format, allow);
+            } else {
+                this.props.convertPackInLibrary(pack.uuid, pack.path, format, allow, this.context);
+            }
         }
     };
 
     dismissConfirmConversionDialog = (answer) => {
         return () => {
+            const {pack, format, cached} = this.state.confirmConversionDialog.data;
+            this.setState({confirmConversionDialog: {show: false, data: null}});
             if (answer === 'convert') {
-                // Pack is converted and stored in the local library, then transferred to the device
-                this.props.convertPackInLibrary(this.state.confirmConversionDialog.data.pack.uuid, this.state.confirmConversionDialog.data.pack.path, this.state.confirmConversionDialog.data.format, this.props.settings.allowEnriched, this.context)
-                    .then(path => this.doAddToDevice(this.state.confirmConversionDialog.data.pack, path))
-                    .then(() => {
-                        this.setState({
-                            confirmConversionDialog: {
-                                show: false,
-                                data: null
-                            }
-                        });
-                    });
+                this.convertAndSend(pack, format, this.props.settings.allowEnriched);
             } else if (answer === 'transfer') {
                 // The user decides the existing pack is the one they want. STUdio cannot tell.
-                const cached = this.state.confirmConversionDialog.data.cached;
                 this.doAddToDevice(cached, cached.path);
-                this.setState({
-                    confirmConversionDialog: {
-                        show: false,
-                        data: null
-                    }
-                });
-            } else {
-                this.setState({
-                    confirmConversionDialog: {
-                        show: false,
-                        data: null
-                    }
-                });
             }
         }
     };
@@ -235,6 +323,8 @@ class PackLibrary extends React.Component {
             .finally(() => {
                 // Always hide confirmation dialog
                 this.dismissRemoveFromDeviceConfirmDialog();
+                // The button that opened it goes away with the pack
+                this.focusTitle(this.deviceTitle);
             });
     };
 
@@ -244,6 +334,10 @@ class PackLibrary extends React.Component {
 
     dismissRemoveFromDeviceConfirmDialog = () => {
         this.setState({showRemoveFromDeviceConfirmDialog: false});
+    };
+
+    focusTitle = (title) => {
+        this.setState({}, () => title.current && title.current.focus());
     };
 
     getDroppedFile = (event) => {
@@ -278,8 +372,11 @@ class PackLibrary extends React.Component {
             // Otherwise ignore missing node data / file
             return;
         }
-        var data = JSON.parse(packData);
-        
+        var data = parseJson(packData);
+        if (!data) {
+            return;
+        }
+
         // Transfer pack and show progress
         this.props.addToLibrary(data.uuid, this.state.device.metadata.driver, this.context);
     };
@@ -309,7 +406,7 @@ class PackLibrary extends React.Component {
 
     onConvertLibraryPack = (pack, format) => {
         return () => {
-            if (format === 'raw' && localStorage.getItem(LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT) === null) {
+            if (format === 'raw' && safeGetItem(LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT) === null) {
                 // Ask for enriched raw format preference
                 this.setState({
                     allowEnrichedDialog: {
@@ -347,6 +444,8 @@ class PackLibrary extends React.Component {
             .finally(() => {
                 // Always hide confirmation dialog
                 this.dismissRemoveFromLibraryConfirmDialog();
+                // The button that opened it goes away with the pack
+                this.focusTitle(this.libraryTitle);
             });
     };
 
@@ -356,6 +455,18 @@ class PackLibrary extends React.Component {
 
     dismissRemoveFromLibraryConfirmDialog = () => {
         this.setState({showRemoveFromLibraryConfirmDialog: false});
+    };
+
+    onCopyPackToLibrary = (pack) => () => {
+        this.props.addToLibrary(pack.uuid, this.state.device.metadata.driver, this.context);
+    };
+
+    /** The same as dragging the pack over its neighbour, for those who cannot drag. */
+    onMovePackOnDevice = (idx, offset) => () => {
+        const uuids = movePack(this.state.device.packs.map(p => p.uuid), idx, offset);
+        // One at a time: the device answers "busy" to a second operation
+        this.setState({moving: true});
+        this.props.reorderOnDevice(uuids).then(() => this.setState({moving: false}));
     };
 
     isPackDraggable = (pack) => {
@@ -377,7 +488,8 @@ class PackLibrary extends React.Component {
         let storagePercentage = null;
         let storageStatus = null;
         if (this.state.device.metadata) {
-            storagePercentage = (100.00 * this.state.device.metadata.storage.taken / this.state.device.metadata.storage.size).toFixed(0) ;
+            // The size is 0 when it could not be read
+            storagePercentage = (100.00 * this.state.device.metadata.storage.taken / (this.state.device.metadata.storage.size || 1)).toFixed(0) ;
             if ( storagePercentage > 90 ) {
                 storageStatus = "critical";
             } else if (storagePercentage > 75 ) {
@@ -412,19 +524,19 @@ class PackLibrary extends React.Component {
                 {this.state.allowEnrichedDialog.show &&
                 <Modal id="ask-allow-enriched"
                        title={t('dialogs.library.askAllowEnriched.title')}
-                       content={<div dangerouslySetInnerHTML={{__html: t('dialogs.library.askAllowEnriched.content')}} ></div>}
+                       content={<div dangerouslySetInnerHTML={{__html: sanitizeHtml(t('dialogs.library.askAllowEnriched.content'))}} ></div>}
                        buttons={[
-                           { label: t('dialogs.shared.no'), onClick: this.dismissEnrichedDialog(false)},
-                           { label: t('dialogs.shared.yes'), onClick: this.dismissEnrichedDialog(true)}
+                           { label: t('dialogs.shared.no'), onClick: this.answerEnrichedDialog(false)},
+                           { label: t('dialogs.shared.yes'), onClick: this.answerEnrichedDialog(true)}
                        ]}
-                       onClose={this.dismissEnrichedDialog(false)}
+                       onClose={this.closeEnrichedDialog}
                 />}
                 {this.state.confirmConversionDialog.show &&
                 <Modal id="ask-confirm-conversion"
                        title={t('dialogs.library.askConfirmConversion.title')}
-                       content={<div dangerouslySetInnerHTML={{__html: t(this.state.confirmConversionDialog.data.verdict === 'MISMATCH'
+                       content={<div dangerouslySetInnerHTML={{__html: sanitizeHtml(t(this.state.confirmConversionDialog.data.verdict === 'MISMATCH'
                            ? 'dialogs.library.askConfirmConversion.contentMismatch'
-                           : 'dialogs.library.askConfirmConversion.content')}} ></div>}
+                           : 'dialogs.library.askConfirmConversion.content'))}} ></div>}
                        buttons={[
                            { label: t('dialogs.library.askConfirmConversion.cancel'), onClick: this.dismissConfirmConversionDialog('cancel')},
                            { label: t('dialogs.library.askConfirmConversion.transfer'), onClick: this.dismissConfirmConversionDialog('transfer')},
@@ -432,11 +544,21 @@ class PackLibrary extends React.Component {
                        ]}
                        onClose={this.dismissConfirmConversionDialog('cancel')}
                 />}
+                {this.state.confirmDowngradeDialog.show &&
+                <Modal id="ask-confirm-downgrade"
+                       title={t('dialogs.library.askConfirmDowngrade.title')}
+                       content={<p>{t('dialogs.library.askConfirmDowngrade.content', { version: this.state.confirmDowngradeDialog.data.pack.version, deviceVersion: this.state.confirmDowngradeDialog.data.deviceVersion })}</p>}
+                       buttons={[
+                           { label: t('dialogs.library.askConfirmDowngrade.cancel'), onClick: this.dismissConfirmDowngradeDialog(false)},
+                           { label: t('dialogs.library.askConfirmDowngrade.replace'), onClick: this.dismissConfirmDowngradeDialog(true)}
+                       ]}
+                       onClose={this.dismissConfirmDowngradeDialog(false)}
+                />}
 
                 {/* Device view, if plugged */}
                 {this.state.device.metadata && <div className="plugged-device">
                     <div className="header">
-                        <h4>{t('library.device.title')}</h4>
+                        <h4 tabIndex="-1" ref={this.deviceTitle}>{t('library.device.title')}</h4>
                         <div className="header-uuid" title={this.state.device.metadata.uuid}><strong>{t('library.device.uuid')}</strong> {this.state.device.metadata.uuid}</div>
                         <div><strong>{t('library.device.serial')}</strong> {this.state.device.metadata.serial || '-'}</div>
                         <div><strong>{t('library.device.firmware')}</strong> {this.state.device.metadata.firmware || '-'}</div>
@@ -444,13 +566,21 @@ class PackLibrary extends React.Component {
                         <div><strong>{t('library.device.packs.length')}</strong> { this.state.device.packs.length || '-' }</div>
                         {this.state.device.metadata.error && <p><strong>DEVICE HAS ERRORS</strong></p>}
                         <div className="progress">
-                            <div className={`progress-bar ${storageStatus}`} role="progressbar" style={{width: storagePercentage}} aria-valuenow={this.state.device.metadata.storage.taken} aria-valuemin="0" aria-valuemax={this.state.device.metadata.storage.size}>{storagePercentage}</div>
+                            <div className={`progress-bar ${storageStatus}`} role="progressbar" aria-label={t('library.device.used')} style={{width: storagePercentage}} aria-valuenow={this.state.device.metadata.storage.taken} aria-valuemin="0" aria-valuemax={this.state.device.metadata.storage.size}>{storagePercentage}</div>
                         </div>
                     </div>
+                    {this.state.device.metadata.driver === 'fs' && <DeviceCheck device={this.state.device}/>}
                     <div className={`device-dropzone ${this.state.dragging !== null ? 'highlighted-dropzone' : ''}`}
                          onDrop={this.onDropPackIntoDevice}
-                         onDragOver={event => { event.preventDefault(); }}
+                         onDragOver={event => {
+                             event.preventDefault();
+                             this.updateDeviceAutoScroll(event.currentTarget, event.clientY);
+                         }}
                          onDragLeave={event => {
+                             // Nothing to put back unless a pack of the device is being dragged
+                             if (!this.state.beforeReordering) {
+                                 return;
+                             }
                              // Get the location of the dropzone
                              var rect = event.target.closest('.device-dropzone').getBoundingClientRect();
                              // Check whether the mouse coordinates are outside the dropzone rectangle
@@ -498,6 +628,7 @@ class PackLibrary extends React.Component {
                                          }
                                      }}
                                      onDragEnd={event => {
+                                         this.stopDeviceAutoScroll();
                                          // Reorder on device only if order changed
                                          if (this.state.beforeReordering.reduce((acc,p)=>acc+','+p.uuid, '') !== this.state.device.packs.reduce((acc,p)=>acc+','+p.uuid, '')) {
                                              console.log("Order changed, reordering...");
@@ -518,10 +649,12 @@ class PackLibrary extends React.Component {
                                         <span title={pack.uuid}>{pack.title && pack.title !== "MISSING_PACK_TITLE" ? pack.title : pack.uuid}</span>&nbsp;
                                     </div>
                                     <div className="pack-actions">
-                                        <button className="pack-action" onClick={this.onRemovePackFromDevice(pack.uuid)}>
-                                            <span className="glyphicon glyphicon-trash"
-                                                  title={t('library.device.removePack')} />
-                                        </button>
+                                        <PackAction icon="arrow-up" label={t('library.device.moveUp')} pack={packName(pack)}
+                                                    unavailable={this.state.moving || idx === 0} onClick={this.onMovePackOnDevice(idx, -1)}/>
+                                        <PackAction icon="arrow-down" label={t('library.device.moveDown')} pack={packName(pack)}
+                                                    unavailable={this.state.moving || idx === this.state.device.packs.length - 1} onClick={this.onMovePackOnDevice(idx, 1)}/>
+                                        <PackAction icon="copy" label={t('library.device.copyPack')} pack={packName(pack)} onClick={this.onCopyPackToLibrary(pack)}/>
+                                        <PackAction icon="trash" label={t('library.device.removePack')} pack={packName(pack)} onClick={this.onRemovePackFromDevice(pack.uuid)}/>
                                     </div>
                                 </div>
                             )}
@@ -531,11 +664,11 @@ class PackLibrary extends React.Component {
                 {/* Local pack library */}
                 {this.state.library && <div className="local-library">
                     <div className="header">
-                        <h4>{t('library.local.title')}</h4>
+                        <h4 tabIndex="-1" ref={this.libraryTitle}>{t('library.local.title')}</h4>
                         {this.state.library.metadata && <div><strong>{t('library.local.path')}</strong> {this.state.library.metadata.path}</div>}
                         <div><strong>{t('library.local.packs.length')}</strong> { this.state.library.packs.length || '-' }</div>
                         <input type="file" id="upload" style={{visibility: 'hidden', position: 'absolute'}} onChange={this.packAddFileSelected} />
-                        <span title={t('library.local.addPack')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showAddFileSelector}/>
+                        <button type="button" title={t('library.local.addPack')} aria-label={t('library.local.addPack')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showAddFileSelector}/>
                         <div className="editor-actions">
                             <p><button className="library-action" onClick={this.onCreateNewPackInEditor}>{t('library.local.empty.link1')}</button> <button className="library-action" onClick={this.onOpenSamplePackInEditor}>{t('library.local.empty.link2')}</button> {t('library.local.empty.suffix')}</p>
                         </div>
@@ -567,8 +700,13 @@ class PackLibrary extends React.Component {
                                         </div>
                                         <div className="pack-thumb" title={group.packs[0].nightModeAvailable && t('library.nightMode')}>
                                             <img src={group.packs[0].image || defaultImage} alt="" width="128" height="128" draggable={false} />
+                                            {currentVersion(group.packs) !== undefined && <div className="pack-version" title={t('library.local.currentVersion')}><span>{`v${currentVersion(group.packs)}`}</span></div>}
                                             {group.packs[0].official && <div className="pack-ribbon"><span>{t('library.official')}</span></div>}
                                         </div>
+                                        {this.state.device.metadata && this.isPackDraggable(group.packs[0]) &&
+                                        <button type="button" className="btn btn-primary btn-sm" aria-label={`${t('library.local.sendToDevice')} – ${packName(group.packs[0])}`} onClick={() => this.sendToDevice(group)}>
+                                            {t('library.local.sendToDevice')}
+                                        </button>}
                                     </div>
                                     <div className="pack-right">
                                         {group.packs.map((p,idx) => {
@@ -581,23 +719,14 @@ class PackLibrary extends React.Component {
                                                 </div>
                                                 <div className="pack-version"><span>{`v${p.version}`}</span></div>
                                                 <div className="pack-actions">
-                                                    {p.format !== 'archive' && <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'archive')}>
-                                                        <span role="img" aria-label="to archive" title={t('library.local.convertPackToArchive')}>&#10132;&#x1f5dc;</span>
-                                                    </button>}
+                                                    {p.format !== 'archive' &&
+                                                    <PackAction symbol="&#10132;&#x1f5dc;" label={t('library.local.convertPackToArchive')} pack={p.path} onClick={this.onConvertLibraryPack(p, 'archive')}/>}
                                                     {p.format === 'archive' && <>
-                                                        <button className="pack-action" onClick={this.onEditLibraryPack(p)}>
-                                                            <span className="glyphicon glyphicon-edit" title={t('library.local.editPack')} />
-                                                        </button>
-                                                        <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'raw')}>
-                                                            <span role="img" aria-label="to raw" title={t('library.local.convertPackToRaw')}>&#10132;&#x1f4e6;</span>
-                                                        </button>
-                                                        <button className="pack-action" onClick={this.onConvertLibraryPack(p, 'fs')}>
-                                                            <span role="img" aria-label="to fs" title={t('library.local.convertPackToFs')}>&#10132;&#x1f4c2;</span>
-                                                        </button>
+                                                        <PackAction icon="edit" label={t('library.local.editPack')} pack={p.path} onClick={this.onEditLibraryPack(p)}/>
+                                                        <PackAction symbol="&#10132;&#x1f4e6;" label={t('library.local.convertPackToRaw')} pack={p.path} onClick={this.onConvertLibraryPack(p, 'raw')}/>
+                                                        <PackAction symbol="&#10132;&#x1f4c2;" label={t('library.local.convertPackToFs')} pack={p.path} onClick={this.onConvertLibraryPack(p, 'fs')}/>
                                                     </>}
-                                                    <button className="pack-action" onClick={this.onRemovePackFromLibrary(p.path)}>
-                                                        <span className="glyphicon glyphicon-trash" title={t('library.local.removePack')} />
-                                                    </button>
+                                                    <PackAction icon="trash" label={t('library.local.removePack')} pack={p.path} onClick={this.onRemovePackFromLibrary(p.path)}/>
                                                 </div>
                                             </div>;
                                         })}

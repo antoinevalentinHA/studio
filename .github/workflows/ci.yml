@@ -37,14 +37,22 @@ jobs:
           java-version: '11'
           cache: maven
 
-      # The frontend goals are skipped on purpose: they download Node 12 and run `yarn install`,
-      # which costs ~2.5 minutes per platform, needs the npm registry, and can rewrite the tracked
-      # yarn.lock. No coverage is lost by skipping them here: the JavaScript suite has its own job
+      # The frontend goals are skipped on purpose: they download Node 24 and the dependencies,
+      # which costs time on every platform and needs the npm registry.
+      # No coverage is lost by skipping them here: the JavaScript suite has its own job
       # below, and this one still compiles every Java module, web-ui included. Packaging the real
       # bundle stays the nightly build's job.
       - name: Build and test
         shell: bash
         run: mvn -B -Dskip.installnodeyarn=true -Dskip.yarn=true test
+
+      # The suites start the application from its classes; only this runs the launcher scripts and the
+      # archive a user downloads. The frontend is left out of it, for the reason given above.
+      - name: Start the distribution archive
+        shell: bash
+        run: |
+          mvn -B -q -DskipTests -Dskip.installnodeyarn=true -Dskip.yarn=true package
+          .github/scripts/smoke-test-dist.sh web-ui/target/studio-web-ui-*-dist.zip
 
       # The build must never dirty a tracked file. This guards against a plugin quietly rewriting
       # something in the working tree.
@@ -61,9 +69,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Coverage, measured by JaCoCo during the same test run (see the root pom). One HTML report
+      # per module; open target/site/jacoco/index.html from the artifact. Nothing fails on it.
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-reports-${{ matrix.os }}
+          path: '**/target/site/jacoco/**'
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The web UI owns the transfer monitoring channel, so it needs its own verdict. Linux only: the
   # code under test is platform-independent, unlike the filesystem semantics the Java job checks on
-  # both platforms. Node 12 matches the version the Maven frontend build pins, so CI and a local
+  # both platforms. Node 24 matches the version the Maven frontend build pins, so CI and a local
   # `mvn package` run the same toolchain.
   web-ui-tests:
     name: Web UI tests
@@ -76,10 +95,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node 12
+      - name: Set up Node 24
         uses: actions/setup-node@v4
         with:
-          node-version: '12'
+          node-version: '24'
           cache: yarn
           cache-dependency-path: web-ui/javascript/yarn.lock
 

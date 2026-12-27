@@ -15,6 +15,7 @@ import StageNodeModel from "../models/StageNodeModel";
 import EditableText from "./composites/EditableText";
 import StudioPortWidget from "./StudioPortWidget";
 import {showViewer, setViewerDiagram, setViewerStage, setViewerAction} from "../../../actions";
+import {asButton} from "./composites/asButton";
 
 
 class StageNodeWidget extends React.Component {
@@ -228,13 +229,13 @@ class StageNodeWidget extends React.Component {
     render() {
         const { t } = this.props;
         return (
-            <div className={`studio-node basic-node stage-node ${this.props.selected && 'selected'} ${this.props.node.isSquareOne() && 'square-one'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
+            <div role="group" aria-label={this.props.node.getName()} className={`studio-node basic-node stage-node ${this.props.selected && 'selected'} ${this.props.node.isSquareOne() && 'square-one'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
                 <div className="node-content">
                     <div className="node-title">
                         <div className="ellipsis">
                             <EditableText value={this.props.node.getName()} onChange={this.editName} engine={this.props.diagramEngine}/>
                         </div>
-                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} title={t('editor.diagram.stage.preview')} onClick={this.openViewer}>
+                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} {...asButton(t('editor.diagram.stage.preview'), {disabled: !this.isPreviewable()})} onClick={this.openViewer}>
                             <span className="glyphicon glyphicon-eye-open"/>
                         </div>
                     </div>
@@ -248,10 +249,10 @@ class StageNodeWidget extends React.Component {
                                          onClick={this.showImageFileSelector}
                                          onDrop={this.onDropImage}
                                          onDragOver={event => { event.preventDefault(); }}>
-                                        {!this.props.node.getImage() && <span className="dropzone glyphicon glyphicon-picture"/>}
+                                        {!this.props.node.getImage() && <span className="dropzone glyphicon glyphicon-picture" {...asButton(t('editor.diagram.stage.image'))}/>}
                                         {this.props.node.getImage() && <>
-                                            <div className="delete" title={t('editor.diagram.stage.resetImage')} onClick={this.resetImage}/>
-                                            <img src={this.props.node.getImage()} alt="" className="dropzone"/>
+                                            <div className="delete" {...asButton(t('editor.diagram.stage.resetImage'))} onClick={this.resetImage}/>
+                                            <img src={this.props.node.getImage()} className="dropzone" alt={t('editor.diagram.stage.image')} {...asButton(t('editor.diagram.stage.image'))}/>
                                         </>}
                                     </div>
                                 </div>
@@ -262,21 +263,21 @@ class StageNodeWidget extends React.Component {
                                          onClick={this.showAudioFileSelector}
                                          onDrop={this.onDropAudio}
                                          onDragOver={event => { event.preventDefault(); }}>
-                                        {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music"/>}
+                                        {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music" {...asButton(t('editor.diagram.stage.audio'))}/>}
                                         {this.props.node.getAudio() && <>
-                                            <div className="delete" title={t('editor.diagram.stage.resetAudio')} onClick={this.resetAudio}/>
-                                            <span className="dropzone glyphicon glyphicon-play"/>
+                                            <div className="delete" {...asButton(t('editor.diagram.stage.resetAudio'))} onClick={this.resetAudio}/>
+                                            <span className="dropzone glyphicon glyphicon-play" {...asButton(t('editor.diagram.stage.audio'))}/>
                                         </>}
                                     </div>
                                 </div>
                             </div>
                             <div className="options">
-                                <span title={t('editor.diagram.stage.squareone')} className={'btn btn-xs glyphicon square-one-toggle ' + (this.props.node.isSquareOne() ? ' active' : '')} onClick={this.toggleSquareOne}>&#x2776;</span>
-                                <span title={t('editor.diagram.stage.controls.wheel')} className={'btn btn-xs glyphicon glyphicon-resize-horizontal' + (this.props.node.getControls().wheel ? ' active' : '')} onClick={this.toggleControl('wheel')}/>
-                                <span title={t('editor.diagram.stage.controls.ok')} className={'btn btn-xs glyphicon glyphicon-ok' + (this.props.node.getControls().ok ? ' active' : '')} onClick={this.toggleControl('ok')}/>
-                                <span title={t('editor.diagram.stage.controls.home')} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.getControls().home ? ' active' : '')} onClick={this.toggleControl('home')}/>
-                                <span title={t('editor.diagram.stage.controls.pause')} className={'btn btn-xs glyphicon glyphicon-pause' + (this.props.node.getControls().pause ? ' active' : '')} onClick={this.toggleControl('pause')}/>
-                                <span title={t('editor.diagram.stage.controls.autoplay')} className={'btn btn-xs glyphicon glyphicon-play' + (this.props.node.getControls().autoplay ? ' active' : '')} onClick={this.toggleControl('autoplay')}/>
+                                <span {...asButton(t('editor.diagram.stage.squareone'), {pressed: this.props.node.isSquareOne()})} className={'btn btn-xs glyphicon square-one-toggle ' + (this.props.node.isSquareOne() ? ' active' : '')} onClick={this.toggleSquareOne}>&#x2776;</span>
+                                <span {...asButton(t('editor.diagram.stage.controls.wheel'), {pressed: this.props.node.getControls().wheel})} className={'btn btn-xs glyphicon glyphicon-resize-horizontal' + (this.props.node.getControls().wheel ? ' active' : '')} onClick={this.toggleControl('wheel')}/>
+                                <span {...asButton(t('editor.diagram.stage.controls.ok'), {pressed: this.props.node.getControls().ok})} className={'btn btn-xs glyphicon glyphicon-ok' + (this.props.node.getControls().ok ? ' active' : '')} onClick={this.toggleControl('ok')}/>
+                                <span {...asButton(t('editor.diagram.stage.controls.home'), {pressed: this.props.node.getControls().home})} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.getControls().home ? ' active' : '')} onClick={this.toggleControl('home')}/>
+                                <span {...asButton(t('editor.diagram.stage.controls.pause'), {pressed: this.props.node.getControls().pause})} className={'btn btn-xs glyphicon glyphicon-pause' + (this.props.node.getControls().pause ? ' active' : '')} onClick={this.toggleControl('pause')}/>
+                                <span {...asButton(t('editor.diagram.stage.controls.autoplay'), {pressed: this.props.node.getControls().autoplay})} className={'btn btn-xs glyphicon glyphicon-play' + (this.props.node.getControls().autoplay ? ' active' : '')} onClick={this.toggleControl('autoplay')}/>
                             </div>
                         </div>
                         {(this.props.node.okPort || this.props.node.homePort) && <div className='ports'>

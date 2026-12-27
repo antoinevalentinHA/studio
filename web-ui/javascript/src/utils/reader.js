@@ -13,6 +13,7 @@ import CoverNodeModel from "../components/diagram/models/CoverNodeModel";
 import MenuNodeModel from "../components/diagram/models/MenuNodeModel";
 import StoryNodeModel from "../components/diagram/models/StoryNodeModel";
 import PackDiagramModel from "../components/diagram/models/PackDiagramModel";
+import {parseJson} from "./json";
 
 
 export function readFromArchive(file) {
@@ -20,9 +21,17 @@ export function readFromArchive(file) {
     var zip = new JSZip();
     return zip.loadAsync(file)
         .then((archive) => {
-            // Read JSON story descriptor
-            return archive.file("story.json").async('string').then(storyJson => {
-                let json = JSON.parse(storyJson);
+            // Read JSON story descriptor. The archive is user input: say what is wrong with it
+            // rather than let a null or a SyntaxError escape from here.
+            let descriptor = archive.file("story.json");
+            if (!descriptor) {
+                throw new Error("Not a story pack archive: no story.json inside");
+            }
+            return descriptor.async('string').then(storyJson => {
+                let json = parseJson(storyJson);
+                if (!json) {
+                    throw new Error("Not a story pack archive: story.json is not valid JSON");
+                }
 
                 var loadedModel = new PackDiagramModel(json.title, json.version, (json.description || ''), (json.nightModeAvailable || false));
 
@@ -255,7 +264,8 @@ export function readFromArchive(file) {
                 // Add links from actual stage nodes to actual action nodes or simplified nodes
                 json.stageNodes.filter(node => (node.type || 'stage') === 'stage').forEach(node => {
                     var stageNode = stageNodes.get(node.uuid);
-                    if (node.okTransition) {
+                    // There is no OK port either without the OK button and autoplay, which nothing could follow anyway
+                    if (node.okTransition && stageNode.okPort) {
                         links.push(stageNode.okPort.link(getTransitionTargetNode(node.okTransition, actionNodes, simplifiedNodes)));
                     }
                     // Make sure home port exists, because a bug in pack writer produced incorrect story packs with home transition and disabled home button (#100)
@@ -274,15 +284,15 @@ export function readFromArchive(file) {
                         // Add 'ok' and 'home' transitions if they do not point to the 'first useful node' (default behaviour)
                         let coverNode = json.stageNodes.filter(node => node.squareOne)
                             .concat(Object.values(virtualNodes).filter(grp => grp[0].type.startsWith('cover')).map(grp => grp[0]))[0];
-                        let firstUsefulNodeUuid = coverNode.okTransition.actionNode;
-                        if (storyVirtualStage.okTransition.actionNode !== firstUsefulNodeUuid) {
+                        let isCustom = transition => transition && !isSameTransition(transition, coverNode && coverNode.okTransition);
+                        if (isCustom(storyVirtualStage.okTransition)) {
                             // Enable custom OK transition to create OK port
                             storyNode.setCustomOkTransition(true);
                             // Create link
                             links.push(storyNode.okPort.link(getTransitionTargetNode(storyVirtualStage.okTransition, actionNodes, simplifiedNodes)));
                         }
                         // Home transition may be disabled
-                        if (!storyNode.disableHome && storyVirtualStage.homeTransition.actionNode !== firstUsefulNodeUuid) {
+                        if (!storyNode.disableHome && isCustom(storyVirtualStage.homeTransition)) {
                             // Enable custom Home transition to create Home port
                             storyNode.setCustomHomeTransition(true);
                             // Create link
@@ -344,7 +354,8 @@ export function readFromArchive(file) {
             });
 
         }, e => {
-            console.log("Error reading " + file.name + ": " + e.message)
+            console.log("Error reading " + file.name + ": " + e.message);
+            throw e;
         });
 
 }
@@ -369,6 +380,11 @@ function dataUrlPrefix(assetFileName) {
         default:
             return 'data:application/octet-stream;base64,';
     }
+}
+
+/** The option matters as much as the action: a story may lead to another entry of the first menu. */
+function isSameTransition(transition, other) {
+    return !!other && transition.actionNode === other.actionNode && transition.optionIndex === other.optionIndex;
 }
 
 function getTransitionTargetNode(transition, actionNodes, simplifiedNodes) {
