@@ -13,6 +13,7 @@ import {connect} from "react-redux";
 import ActionNodeModel from "../models/ActionNodeModel";
 import EditableText from "./composites/EditableText";
 import StudioPortWidget from "./StudioPortWidget";
+import {asButton} from "./composites/asButton";
 
 
 class ActionNodeWidget extends React.Component {
@@ -64,7 +65,7 @@ class ActionNodeWidget extends React.Component {
     render() {
         const { t } = this.props;
         return (
-            <div className={`studio-node basic-node action-node ${this.props.selected && 'selected'} ${this.props.viewer.action.node === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
+            <div role="group" aria-label={this.props.node.getName()} className={`studio-node basic-node action-node ${this.props.selected && 'selected'} ${this.props.viewer.action.node === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
                 <div className="node-content">
                     <div className="node-title">
                         <div className="ellipsis">
@@ -73,12 +74,12 @@ class ActionNodeWidget extends React.Component {
                     </div>
                     <div className="options">
                         <div>
-                            <span className={`btn btn-xs glyphicon glyphicon-minus ${this.props.node.optionsIn.length <= 1 ? 'disabled' : ''}`} onClick={this.removeOption} title={t('editor.diagram.action.removeLastOption')} />
-                            <span className='btn btn-xs glyphicon glyphicon-plus' onClick={this.addOption} title={t('editor.diagram.action.addOption')} />
+                            <span className={`btn btn-xs glyphicon glyphicon-minus ${this.props.node.optionsIn.length <= 1 ? 'disabled' : ''}`} onClick={this.removeOption} {...asButton(t('editor.diagram.action.removeLastOption'), {disabled: this.props.node.optionsIn.length <= 1})} />
+                            <span className='btn btn-xs glyphicon glyphicon-plus' onClick={this.addOption} {...asButton(t('editor.diagram.action.addOption'))} />
                         </div>
                         {this.props.node.optionsIn.map((option, idx) =>
                             <div key={`action-option-${idx}`} className={`option ${this.props.viewer.action.node === this.props.node && this.props.viewer.action.index === idx && 'playing'}`}>
-                                <div className={`delete ${this.props.node.optionsIn.length <= 1 ? 'disabled' : ''}`} title={t('editor.diagram.action.removeOption')} onClick={this.removeSpecificOption(idx)}/>
+                                <div className={`delete ${this.props.node.optionsIn.length <= 1 ? 'disabled' : ''}`} {...asButton(t('editor.diagram.action.removeOption'), {disabled: this.props.node.optionsIn.length <= 1})} onClick={this.removeSpecificOption(idx)}/>
                                 {option.label}
                                 <StudioPortWidget engine={this.props.diagramEngine} model={this.props.node.optionsIn[idx]} className={`option-port-in ${this.getNodeError('optionsIn') ? 'error' : ''}`}/>
                                 <StudioPortWidget engine={this.props.diagramEngine} model={this.props.node.optionsOut[idx]} className={`option-port-out ${this.getNodeError('optionsOut_'+idx) ? 'error' : ''}`}/>

@@ -86,7 +86,7 @@ const drop = type => act(() => {
 
 beforeEach(() => {
     ['log', 'error', 'warn'].forEach(level => jest.spyOn(console, level).mockImplementation(() => {}));
-    ['error', 'success', 'update'].forEach(kind => jest.spyOn(toast, kind).mockImplementation(() => 'id'));
+    ['error', 'success', 'update', 'info'].forEach(kind => jest.spyOn(toast, kind).mockImplementation(() => 'id'));
     upload = Promise.resolve(true);
     actionUploadToLibrary.mockReset().mockImplementation(() => upload);
     writeToArchive.mockReset().mockImplementation(() => Promise.resolve('the archive'));
@@ -401,5 +401,177 @@ describe('a stage', () => {
 
         expect(model().getNodes()[0].getAudio()).toBe('data:audio/mpeg;base64,eA==');
         expect(titled('editor.diagram.stage.resetAudio')).not.toBe(null);
+    });
+});
+
+/** Specifications: everything below is what the editor is meant to do, without a mouse. */
+describe('with the keyboard', () => {
+
+    const press = (element, key) => act(() => {
+        Simulate.keyDown(element, {key});
+        Simulate.keyUp(element, {key});
+    });
+    const add = async label => click(container.querySelector(`.tray [aria-label="editor.tray.${label}"]`));
+    const port = (node, name) => container.querySelector(`[data-nodeid="${node.getID()}"] .${name} .pad`);
+
+    it('nodes are added from the tray, and the first of their controls gets the focus', async () => {
+        show(new PackDiagramModel(), '');
+
+        await add('cover');
+        await add('menu');
+
+        const [cover, menu] = model().getNodes();
+        expect([cover.getType(), menu.getType()]).toEqual(['cover', 'menu']);
+        expect(document.activeElement.closest('[data-nodeid]').getAttribute('data-nodeid')).toBe(menu.getID());
+        expect(menu.getX()).toBeGreaterThan(cover.getX());
+    });
+
+    it('two ports are linked one after the other, from either end', async () => {
+        show(new PackDiagramModel(), '');
+        await add('cover');
+        await add('menu');
+        const [cover, menu] = model().getNodes();
+
+        press(port(menu, 'from-port'), 'Enter');
+        expect(toast.info).toHaveBeenLastCalledWith('toasts.editor.link.waiting');
+        press(port(cover, 'ok-port'), ' ');
+
+        expect(toast.info).toHaveBeenLastCalledWith('toasts.editor.link.linked');
+        expect(model().getLinks().length).toBe(1);
+        expect(cover.onOk(model())[0].stage).toBe(menu.questionStage);
+        expect(port(cover, 'ok-port').getAttribute('aria-label')).toContain('Menu node');
+    });
+
+    it('a linked output is taken back, to be linked elsewhere or left alone', async () => {
+        show(new PackDiagramModel(), '');
+        await add('cover');
+        await add('menu');
+        await add('story');
+        const [cover, menu, story] = model().getNodes();
+        press(port(cover, 'ok-port'), 'Enter');
+        press(port(menu, 'from-port'), 'Enter');
+
+        press(port(cover, 'ok-port'), 'Enter');
+        expect(toast.info).toHaveBeenLastCalledWith('toasts.editor.link.unlinked');
+        press(port(story, 'from-port'), 'Enter');
+        expect(cover.onOk(model())).toEqual(story.onEnter());
+
+        press(port(cover, 'ok-port'), 'Enter');
+        press(port(cover, 'ok-port'), 'Enter');
+        expect(toast.info).toHaveBeenLastCalledWith('toasts.editor.link.cancelled');
+        expect(model().getLinks()).toEqual([]);
+    });
+
+    it('ports that cannot be linked are refused, as when dragging', async () => {
+        show(new PackDiagramModel(), '');
+        await add('menu');
+        await add('story');
+        const [menu, story] = model().getNodes();
+
+        press(port(menu, 'from-port'), 'Enter');
+        press(port(story, 'from-port'), 'Enter');
+
+        expect(toast.error).toHaveBeenCalledWith('toasts.editor.link.refused');
+        expect(model().getLinks()).toEqual([]);
+    });
+
+    it('a port of a node removed meanwhile is forgotten', async () => {
+        show(new PackDiagramModel(), '');
+        await add('cover');
+        await add('menu');
+        const [cover, menu] = model().getNodes();
+        press(port(cover, 'ok-port'), 'Enter');
+        act(() => { cover.remove(); });
+
+        press(port(menu, 'from-port'), 'Enter');
+
+        expect(toast.info).toHaveBeenLastCalledWith('toasts.editor.link.waiting');
+        expect(model().getLinks()).toEqual([]);
+    });
+
+    it('the node that has the focus is the one selected', async () => {
+        show(new PackDiagramModel(), '');
+        await add('cover');
+        await add('menu');
+        const [cover, menu] = model().getNodes();
+
+        press(port(cover, 'ok-port'), 'Tab');
+        act(() => { Simulate.focus(port(cover, 'ok-port')); });
+
+        expect([!!cover.isSelected(), !!menu.isSelected()]).toEqual([true, false]);
+    });
+
+    describe('the delete key', () => {
+
+        // The library listens to the document
+        const strike = (element, key) => act(() => {
+            element.dispatchEvent(new KeyboardEvent('keydown', {key, keyCode: key === 'Delete' ? 46 : 8, bubbles: true}));
+        });
+        const selected = async () => {
+            show(new PackDiagramModel(), '');
+            await add('stage');
+            const [node] = model().getNodes();
+            act(() => {
+                model().clearSelection();
+                node.setSelected(true);
+            });
+        };
+
+        it('removes the selection when nothing has the focus, as after a click on a node', async () => {
+            for (const key of ['Delete', 'Backspace']) {
+                await selected();
+                strike(document.body, key);
+                expect(model().getNodes()).toEqual([]);
+            }
+        });
+
+        it('removes a node from its name, where only a slip would use the other key', async () => {
+            await selected();
+            strike(container.querySelector('.stage-node .editable-text'), 'Backspace');
+            expect(model().getNodes().length).toBe(1);
+
+            strike(container.querySelector('.stage-node .editable-text'), 'Delete');
+            expect(model().getNodes()).toEqual([]);
+        });
+
+        it('leaves the node alone from a control, a field or the bar', async () => {
+            await selected();
+            const others = [...container.querySelectorAll('[data-nodeid] [role=button]:not(.editable-text), input, textarea, .tray [role=button], button')];
+            expect(others.length).toBeGreaterThan(8);
+            others.forEach(element => ['Delete', 'Backspace'].forEach(key => strike(element, key)));
+            expect(model().getNodes().length).toBe(1);
+        });
+
+        it('leaves it alone behind a dialog', async () => {
+            await selected();
+            await click(container.querySelector('.tray .help'));
+            expect(dialog()).not.toBeNull();
+            strike(document.body, 'Delete');
+            expect(model().getNodes().length).toBe(1);
+        });
+    });
+
+    it('a name is edited, and the focus comes back to it', async () => {
+        show(new PackDiagramModel(), '');
+        await add('stage');
+        const text = () => container.querySelector('.stage-node .editable-text');
+
+        press(text(), 'Enter');
+        change('.stage-node .editable-text-input', 'Welcome');
+        press(container.querySelector('.stage-node .editable-text-input'), 'Enter');
+
+        expect(document.activeElement).toBe(text());
+        expect(text().textContent).toBe('Welcome');
+    });
+
+    it('a control is announced with its state, and toggled', async () => {
+        show(new PackDiagramModel(), '');
+        await add('stage');
+        const ok = () => container.querySelector('[aria-label="editor.diagram.stage.controls.ok"]');
+        expect(ok().getAttribute('aria-pressed')).toBe('false');
+
+        press(ok(), ' ');
+
+        expect(ok().getAttribute('aria-pressed')).toBe('true');
     });
 });

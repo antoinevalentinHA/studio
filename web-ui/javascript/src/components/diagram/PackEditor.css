@@ -119,7 +119,22 @@
     border-radius: 7px;
     transition: transform .2s;
     cursor: pointer;
-    visibility: hidden;
+    /* Unseen until hovered or focused. It has to remain reachable with the keyboard. */
+    opacity: 0;
+}
+
+.storm-diagrams-canvas .node .delete:focus, .storm-diagrams-canvas .node :hover>.delete {
+    opacity: 1;
+}
+
+.custom-pack-editor [role=button]:focus {
+    outline: 2px solid #00c0ff;
+    outline-offset: 1px;
+}
+
+/* Clicking is not a way to look for the focus */
+.custom-pack-editor [role=button]:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .storm-diagrams-canvas .node .delete.disabled {
@@ -340,9 +355,6 @@
     transform: scale(1.1);
 }
 
-.storm-diagrams-canvas .basic-node.stage-node .node-content .node-row .assets-and-options .assets .asset .dropzone-asset:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .basic-node.stage-node .node-content .node-row .assets-and-options .assets .asset .image-asset {
     min-height: 45px;
@@ -455,9 +467,6 @@
     border-color: #00ff00 !important;
 }
 
-.storm-diagrams-canvas .basic-node.action-node .options .option:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .basic-node.action-node .options .option .port.custom-port.option-port-in {
     position: absolute;
@@ -542,9 +551,6 @@
     transform: scale(1.1);
 }
 
-.storm-diagrams-canvas .user-friendly-node.cover-node .node-content .assets .asset .dropzone-asset:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .user-friendly-node.cover-node .node-content .assets .asset .image-asset {
     min-height: 45px;
@@ -647,9 +653,6 @@
     transform: scale(1.1);
 }
 
-.storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .question .question-asset .dropzone-asset:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .question .question-asset input {
     visibility: hidden;
@@ -704,9 +707,6 @@
     border-color: #ff0000 !important;
 }
 
-.storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .options .option:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .options .option .policy {
     flex-basis: 20px;
@@ -768,9 +768,6 @@
     transform: scale(1.1);
 }
 
-.storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .options .option .name-and-assets .option-assets .asset .dropzone-asset:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .user-friendly-node.menu-node .node-content .question-and-options .options .option .name-and-assets .option-assets .asset .image-asset {
     min-height: 45px;
@@ -867,9 +864,6 @@
     transform: scaleX(1.05) scaleY(1.1);
 }
 
-.storm-diagrams-canvas .user-friendly-node.story-node .node-content .node-row .assets-and-options .asset .dropzone-asset:hover>.delete {
-    visibility: visible;
-}
 
 .storm-diagrams-canvas .user-friendly-node.story-node .node-content .node-row .assets-and-options .asset .audio-asset {
     min-height: 45px;
@@ -957,7 +951,7 @@
     transition: max-width 300ms, max-height 300ms;
 }
 
-.pack-diagram-widget .content .diagram-drop-zone .toolbelt .tool.layers:hover {
+.pack-diagram-widget .content .diagram-drop-zone .toolbelt .tool.layers:hover, .pack-diagram-widget .content .diagram-drop-zone .toolbelt .tool.layers:focus-within {
     max-width: 240px;
     max-height: 200px;
 }
@@ -1001,7 +995,7 @@
 }
 
 .pack-diagram-widget .content .tray .tray-item .help {
-    visibility: hidden;
+    opacity: 0;
     position: absolute;
     left: 5px;
     top: 7px;
@@ -1012,8 +1006,8 @@
     padding: 0;
 }
 
-.pack-diagram-widget .content .tray .tray-item:hover .help {
-    visibility: visible;
+.pack-diagram-widget .content .tray .tray-item:hover .help, .pack-diagram-widget .content .tray .tray-item .help:focus {
+    opacity: 1;
 }
 
 .pack-diagram-widget .content .tray .tray-item.dragging .help {

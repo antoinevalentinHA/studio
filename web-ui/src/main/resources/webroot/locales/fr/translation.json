@@ -74,6 +74,7 @@
       "thumb": "Miniature :"
     },
     "tray": {
+      "add": "Glissez sur le diagramme, ou cliquez pour ajouter",
       "title": "Déposez pour ajouter",
       "cover": "Nœud départ",
       "menu": "Nœud de menu",
@@ -91,6 +92,11 @@
       "verify": "Verifier le diagramme"
     },
     "diagram": {
+      "port": {
+        "in": "entrée",
+        "out": "sortie",
+        "linked": "relié à"
+      },
       "editText": "Cliquez pour modifier",
       "stage": {
         "controls": {
@@ -152,6 +158,13 @@
   },
 
   "viewer": {
+    "controls": {
+      "previous": "Molette vers la gauche",
+      "next": "Molette vers la droite",
+      "home": "Bouton maison",
+      "pause": "Bouton pause",
+      "ok": "Bouton OK"
+    },
     "close": "Fermer l'aperçu",
     "options": {
       "translucent": "Transparence de l'aperçu",
@@ -237,6 +250,13 @@
       "imageAssetWrongType": "Les formats d'image supportés sont : BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Les dimensions de l'image doivent être 320x240 pixels.",
       "audioAssetWrongType": "Les formats audio supportés sont : WAV, MP3, OGG.",
+      "link": {
+        "waiting": "Choisissez maintenant l'autre bout du lien. Choisissez à nouveau le même port pour renoncer.",
+        "unlinked": "Le lien est retiré. Choisissez maintenant son nouveau bout, ou à nouveau le même port pour ne pas le remettre.",
+        "linked": "Les deux nœuds sont reliés.",
+        "cancelled": "Aucun lien n'a été ajouté.",
+        "refused": "Ces deux ports ne peuvent pas être reliés."
+      },
       "missingEntryPoint": "Le pack n'a pas de point d'entrée. Ajoutez un nœud départ.",
       "tooManyEntryPoints": "Un pack d'histoires ne peut avoir qu'un seul point d'entrée.",
       "cannotCloneCoverNode": "Le nœud départ ne peut pas être dupliqué.",
