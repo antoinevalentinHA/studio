@@ -400,7 +400,7 @@
       },
       "askConfirmDowngrade": {
         "title": "Send an older version?",
-        "content": "The device holds version {{deviceVersion}} of this story; you are about to replace it with version {{version}}. The device keeps one copy per story, so the newer one would be gone from it (it stays in the library).",
+        "content": "The device holds version {{deviceVersion}} of this story; you are about to replace it with version {{version}}. The device keeps one copy per story, so the newer one would be gone from it. If your library does not hold it, copy it there first.",
         "replace": "Replace with the older version",
         "cancel": "Cancel"
       }
