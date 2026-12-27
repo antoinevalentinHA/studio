@@ -157,6 +157,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio was restarted during the transfer, so its outcome is not known. Check the pack before relying on it."
+    },
     "channel": {
       "lost": "Lost connection to transfer monitoring. A transfer in progress is not affected. Reconnecting...",
       "restored": "Connection to transfer monitoring restored."
@@ -207,7 +210,7 @@
       "convertingFailed": "Failed to convert pack for the device.",
       "noConvertingFailed": "Failed to get pack for the device.",
       "adding": "Adding pack to device...",
-      "added": "Pack added to device.",
+      "added": "Pack added to device. Eject the device before unplugging it.",
       "addingFailed": "Failed to add pack to device.",
       "trackingLost": "Transfer monitoring was interrupted. The transfer is still running on the device: do not unplug it. Its state will be checked when the connection is restored.",
       "removing": "Removing pack from device...",

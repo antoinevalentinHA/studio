@@ -157,6 +157,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio a été redémarré pendant le transfert, dont l'issue n'est pas connue. Vérifiez le pack avant de compter dessus."
+    },
     "channel": {
       "lost": "Connexion au suivi interrompue. Un transfert en cours n'est pas affecté. Reconnexion...",
       "restored": "Connexion au suivi rétablie."
@@ -207,7 +210,7 @@
       "convertingFailed": "Échec de la conversion du pack.",
       "noConvertingFailed": "Échec de la récupération du pack.",
       "adding": "Ajout du pack à l'appareil...",
-      "added": "Pack ajouté à l'appareil.",
+      "added": "Pack ajouté à l'appareil. Éjectez l'appareil avant de le débrancher.",
       "addingFailed": "Échec de l'ajout du pack à l'appareil.",
       "trackingLost": "Suivi du transfert interrompu. Le transfert est toujours en cours sur l'appareil : ne débranchez pas. L'état sera vérifié à la reconnexion.",
       "removing": "Retrait du pack de l'appareil...",

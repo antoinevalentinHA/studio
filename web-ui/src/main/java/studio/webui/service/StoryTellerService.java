@@ -18,16 +18,18 @@ import studio.driver.model.fs.FsStoryPackInfos;
 import studio.driver.model.raw.RawStoryPackInfos;
 import studio.driver.raw.LibUsbMassStorageHelper;
 import studio.driver.raw.RawStoryTellerAsyncDriver;
+import studio.driver.StoryTellerException;
 import studio.driver.event.DeviceHotplugEventListener;
-import studio.driver.event.TransferProgressListener;
 import studio.driver.fs.FsStoryTellerAsyncDriver;
-import studio.driver.model.TransferStatus;
 import studio.metadata.DatabaseMetadataService;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -40,6 +42,8 @@ public class StoryTellerService implements IStoryTellerService {
 
     private final DatabaseMetadataService databaseMetadataService;
 
+    private final TransferTracker transfers;
+
     private RawStoryTellerAsyncDriver driver;
     private FsStoryTellerAsyncDriver fsDriver;
     private Device device;
@@ -49,6 +53,7 @@ public class StoryTellerService implements IStoryTellerService {
     public StoryTellerService(EventBus eventBus, DatabaseMetadataService databaseMetadataService) {
         this.eventBus = eventBus;
         this.databaseMetadataService = databaseMetadataService;
+        this.transfers = new TransferTracker(eventBus);
 
         LOGGER.info("Setting up story teller driver");
         driver = new RawStoryTellerAsyncDriver();
@@ -61,7 +66,7 @@ public class StoryTellerService implements IStoryTellerService {
                 if (device == null) {
                     LOGGER.error("Device 1.x plugged but got null device");
                     // Send 'failure' event on bus
-                    eventBus.send("storyteller.failure", null);
+                    eventBus.publish("storyteller.failure", null);
                 } else {
                     LOGGER.info("Device 1.x plugged");
                     StoryTellerService.this.device = device;
@@ -70,7 +75,7 @@ public class StoryTellerService implements IStoryTellerService {
                                 if (e != null) {
                                     LOGGER.error("Failed to plug device 1.x", e);
                                     // Send 'failure' event on bus
-                                    eventBus.send("storyteller.failure", null);
+                                    eventBus.publish("storyteller.failure", null);
                                 } else {
                                     JsonObject eventData = new JsonObject()
                                             .put("uuid", infos.getUuid().toString())
@@ -84,7 +89,7 @@ public class StoryTellerService implements IStoryTellerService {
                                             .put("error", infos.isInError())
                                             .put("driver", "raw");
                                     // Send 'plugged' event on bus
-                                    eventBus.send("storyteller.plugged", eventData);
+                                    eventBus.publish("storyteller.plugged", eventData);
                                 }
                                 return null;
                             })
@@ -97,7 +102,7 @@ public class StoryTellerService implements IStoryTellerService {
                 LOGGER.info("Device 1.x unplugged");
                 StoryTellerService.this.device = null;
                 // Send 'unplugged' event on bus
-                eventBus.send("storyteller.unplugged", null);
+                eventBus.publish("storyteller.unplugged", null);
             }
         });
 
@@ -108,7 +113,7 @@ public class StoryTellerService implements IStoryTellerService {
                 if (device == null) {
                     LOGGER.error("Device 2.x plugged but got null device");
                     // Send 'failure' event on bus
-                    eventBus.send("storyteller.failure", null);
+                    eventBus.publish("storyteller.failure", null);
                 } else {
                     LOGGER.info("Device 2.x plugged");
                     StoryTellerService.this.fsDevice = device;
@@ -117,7 +122,7 @@ public class StoryTellerService implements IStoryTellerService {
                                 if (e != null) {
                                     LOGGER.error("Failed to plug device 2.x", e);
                                     // Send 'failure' event on bus
-                                    eventBus.send("storyteller.failure", null);
+                                    eventBus.publish("storyteller.failure", null);
                                 } else {
                                     JsonObject eventData = new JsonObject()
                                             .put("uuid", Hex.encodeHexString(infos.getUuid()))
@@ -131,7 +136,7 @@ public class StoryTellerService implements IStoryTellerService {
                                             .put("error", false)
                                             .put("driver", "fs");
                                     // Send 'plugged' event on bus
-                                    eventBus.send("storyteller.plugged", eventData);
+                                    eventBus.publish("storyteller.plugged", eventData);
                                 }
                                 return null;
                             })
@@ -144,7 +149,7 @@ public class StoryTellerService implements IStoryTellerService {
                 LOGGER.info("Device 2.x unplugged");
                 StoryTellerService.this.fsDevice = null;
                 // Send 'unplugged' event on bus
-                eventBus.send("storyteller.unplugged", null);
+                eventBus.publish("storyteller.unplugged", null);
             }
         });
     }
@@ -239,53 +244,27 @@ public class StoryTellerService implements IStoryTellerService {
                     // Look for UUID in packs index
                     Optional<RawStoryPackInfos> matched = packs.stream().filter(p -> p.getUuid().equals(UUID.fromString(uuid))).findFirst();
                     if (matched.isPresent()) {
-                        LOGGER.error("Cannot add pack to device because the pack already exists on the device");
-                        return Optional.empty();
+                        throw new StoryTellerException("The pack is already on the device");
                     } else {
 
-                        String transferId = UUID.randomUUID().toString();
+                        String transferId = transfers.start();
                         try {
                             // Create stream on file
                             FileInputStream fis = new FileInputStream(packFile);
                             LOGGER.info("Transferring pack to device: " + packFile.length() + " bytes");
                             int fileSizeInSectors = (int) (packFile.length() / LibUsbMassStorageHelper.SECTOR_SIZE);
                             LOGGER.info("Transferring pack to device: " + fileSizeInSectors + " sectors");
-                            driver.uploadPack(fis, fileSizeInSectors, new TransferProgressListener() {
-                                @Override
-                                public void onProgress(TransferStatus status) {
-                                    // Send event on eventbus to monitor progress
-                                    double p = (double) status.getTransferred() / (double) status.getTotal();
-                                    LOGGER.debug("Pack add progress... " + status.getTransferred() + " / " + status.getTransferred() + " (" + p + ")");
-                                    eventBus.send("storyteller.transfer." + transferId + ".progress", new JsonObject().put("progress", p));
-                                }
-
-                                @Override
-                                public void onComplete(TransferStatus status) {
-                                    LOGGER.info("Pack added.");
-                                }
-                            }).whenComplete((status, t) -> {
+                            driver.uploadPack(fis, fileSizeInSectors, transfers.listener(transferId)).whenComplete((status, t) -> {
                                 // Close source file in all cases
                                 try {
                                     fis.close();
                                 } catch (IOException e) {
                                     LOGGER.error("Failed to close source file.", e);
                                 }
-                                // Handle failure
-                                if (t != null) {
-                                    LOGGER.error("Failed to add pack to device", t);
-                                    // Send event on eventbus to signal transfer failure
-                                    eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
-                                }
-                                // Handle success
-                                else {
-                                    // Send event on eventbus to signal end of transfer
-                                    eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", true));
-                                }
+                                transfers.done(transferId, t);
                             });
                         } catch (Exception e) {
-                            LOGGER.error("Failed to add pack to device", e);
-                            // Send event on eventbus to signal transfer failure
-                            eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, e);
                         }
                         return Optional.of(transferId);
                     }
@@ -298,46 +277,22 @@ public class StoryTellerService implements IStoryTellerService {
                     // Look for UUID in packs index
                     Optional<FsStoryPackInfos> matched = packs.stream().filter(p -> p.getUuid().equals(UUID.fromString(uuid))).findFirst();
                     if (matched.isPresent()) {
-                        LOGGER.error("Cannot add pack to device because the pack already exists on the device");
-                        return Optional.empty();
+                        throw new StoryTellerException("The pack is already on the device");
                     } else {
-                        String transferId = UUID.randomUUID().toString();
+                        String transferId = transfers.start();
                         try {
                             LOGGER.info("Transferring pack folder to device: " + packFile.getAbsolutePath());
-                            fsDriver.uploadPack(uuid, packFile.getAbsolutePath(), new TransferProgressListener() {
-                                @Override
-                                public void onProgress(TransferStatus status) {
-                                    // Send event on eventbus to monitor progress
-                                    double p = (double) status.getTransferred() / (double) status.getTotal();
-                                    LOGGER.debug("Pack add progress... " + status.getTransferred() + " / " + status.getTransferred() + " (" + p + ")");
-                                    eventBus.send("storyteller.transfer." + transferId + ".progress", new JsonObject().put("progress", p));
-                                }
-
-                                @Override
-                                public void onComplete(TransferStatus status) {
-                                    LOGGER.info("Pack added.");
-                                }
-                            }).whenComplete((status, t) -> {
-                                // Handle failure
-                                if (t != null) {
-                                    LOGGER.error("Failed to add pack to device", t);
-                                    // Send event on eventbus to signal transfer failure
-                                    eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
-                                }
-                                // Handle success
-                                else {
-                                    // Send event on eventbus to signal end of transfer
-                                    eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", true));
-                                }
-                            });
+                            fsDriver.uploadPack(uuid, packFile.getAbsolutePath(), transfers.listener(transferId)).whenComplete((status, t) -> transfers.done(transferId, t));
                         } catch (Exception e) {
-                            LOGGER.error("Failed to add pack to device", e);
-                            // Send event on eventbus to signal transfer failure
-                            eventBus.send("storyteller.transfer." + transferId + ".done", new JsonObject().put("success", false));
+                            transfers.done(transferId, e);
                         }
                         return Optional.of(transferId);
                     }
                 });
+    }
+
+    public JsonObject transferState(String transferId) {
+        return transfers.state(transferId);
     }
 
     public CompletableFuture<Boolean> deletePack(String uuid) {
@@ -370,90 +325,51 @@ public class StoryTellerService implements IStoryTellerService {
         }
     }
     private CompletableFuture<Optional<String>> extractPackV1(String uuid, File destFile) {
-        String transferId = UUID.randomUUID().toString();
+        String transferId = transfers.start();
         // Check that the destination is available
         if (destFile.exists()) {
-            LOGGER.error("Cannot extract pack from device because the destination file already exists");
-            return CompletableFuture.completedFuture(Optional.empty());
+            return CompletableFuture.failedFuture(new StoryTellerException("The pack is already in the library: " + uuid));
         }
         try {
-            // Open destination file
-            FileOutputStream fos = new FileOutputStream(destFile);
-            driver.downloadPack(uuid, fos, new TransferProgressListener() {
-                @Override
-                public void onProgress(TransferStatus status) {
-                    // Send event on eventbus to monitor progress
-                    double p = (double) status.getTransferred() / (double) status.getTotal();
-                    LOGGER.debug("Pack extraction progress... " + status.getTransferred() + " / " + status.getTotal() + " (" + p + ")");
-                    eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
-                }
-                @Override
-                public void onComplete(TransferStatus status) {
-                    LOGGER.info("Pack extracted.");
-                }
-            }).whenComplete((status,t) -> {
-                // Close destination file in all cases
-                try {
-                    fos.close();
+            // Written under a name the library ignores, until it is complete: interrupted by a crash, it
+            // would otherwise look like the pack, and the original could be removed from the device
+            Path partial = Paths.get(destFile.getPath() + ".part");
+            FileOutputStream fos = new FileOutputStream(partial.toFile());
+            driver.downloadPack(uuid, fos, transfers.listener(transferId)).whenComplete((status,t) -> {
+                Throwable failure = t;
+                try (FileOutputStream complete = fos) {
+                    complete.getFD().sync();
                 } catch (IOException e) {
                     LOGGER.error("Failed to close destination file.", e);
+                    failure = failure == null ? e : failure;
                 }
-                // Handle failure
-                if (t != null) {
-                    LOGGER.error("Failed to extract pack from device", t);
-                    // Send event on eventbus to signal transfer failure
-                    eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+                try {
+                    if (failure == null) {
+                        Files.move(partial, destFile.toPath());
+                    } else {
+                        Files.deleteIfExists(partial);
+                    }
+                } catch (IOException e) {
+                    LOGGER.error("Failed to install or remove " + partial, e);
+                    failure = failure == null ? e : failure;
                 }
-                // Handle success
-                else {
-                    // Send event on eventbus to signal end of transfer
-                    eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
-                }
+                transfers.done(transferId, failure);
             });
         } catch (Exception e) {
-            LOGGER.error("Failed to extract pack from device", e);
-            // Send event on eventbus to signal transfer failure
-            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+            transfers.done(transferId, e);
         }
         return CompletableFuture.completedFuture(Optional.of(transferId));
     }
     private CompletableFuture<Optional<String>> extractPackV2(String uuid, File destFile) {
-        String transferId = UUID.randomUUID().toString();
+        String transferId = transfers.start();
         // Check that the destination is available
         if (new File(destFile, uuid).exists()) {
-            LOGGER.error("Cannot extract pack from device because the destination file already exists");
-            return CompletableFuture.completedFuture(Optional.empty());
+            return CompletableFuture.failedFuture(new StoryTellerException("The pack is already in the library: " + uuid));
         }
         try {
-            fsDriver.downloadPack(uuid, destFile.getAbsolutePath(), new TransferProgressListener() {
-                @Override
-                public void onProgress(TransferStatus status) {
-                    // Send event on eventbus to monitor progress
-                    double p = (double) status.getTransferred() / (double) status.getTotal();
-                    LOGGER.debug("Pack extraction progress... " + status.getTransferred() + " / " + status.getTotal() + " (" + p + ")");
-                    eventBus.send("storyteller.transfer."+transferId+".progress", new JsonObject().put("progress", p));
-                }
-                @Override
-                public void onComplete(TransferStatus status) {
-                    LOGGER.info("Pack extracted.");
-                }
-            }).whenComplete((status,t) -> {
-                // Handle failure
-                if (t != null) {
-                    LOGGER.error("Failed to extract pack from device", t);
-                    // Send event on eventbus to signal transfer failure
-                    eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
-                }
-                // Handle success
-                else {
-                    // Send event on eventbus to signal end of transfer
-                    eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", true));
-                }
-            });
+            fsDriver.downloadPack(uuid, destFile.getAbsolutePath(), transfers.listener(transferId)).whenComplete((status, t) -> transfers.done(transferId, t));
         } catch (Exception e) {
-            LOGGER.error("Failed to extract pack from device", e);
-            // Send event on eventbus to signal transfer failure
-            eventBus.send("storyteller.transfer."+transferId+".done", new JsonObject().put("success", false));
+            transfers.done(transferId, e);
         }
         return CompletableFuture.completedFuture(Optional.of(transferId));
     }

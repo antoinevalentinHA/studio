@@ -29,5 +29,10 @@ public interface IStoryTellerService {
 
     CompletableFuture<Optional<String>> extractPack(String uuid, File destFile);
 
+    /**
+     * Where a transfer stands: {@code done}, then {@code success} and, for a failure, {@code reason}.
+     */
+    JsonObject transferState(String transferId);
+
     CompletableFuture<Void> dump(String outputPath);
 }
