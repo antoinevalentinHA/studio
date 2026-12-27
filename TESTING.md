@@ -135,6 +135,9 @@ Web UI (`web-ui/javascript`, run by yarn):
 | --- | --- | --- |
 | Event bus channel: subscribe while closed, reconnect, no duplicate handlers | `src/services/eventBusChannel.test.js` | drives the real `vertx3-eventbus-client` over a fake SockJS transport |
 | Transfer tracking: a lost channel is not a failed transfer | `src/actions/addFromLibrary.test.js` | |
+| Editor: what an archive holds, what is read back, both samples through a round trip | `src/utils/archive.test.js` | **characterization**; thirteen recorded defects in the three editor files say KNOWN GAP |
+| Editor: which links a diagram accepts, removals, copies, and the preview walking through it | `src/components/diagram/models/models.test.js` | **characterization** |
+| Editor: metadata, tray, verification, copy, save, a stage and its assets | `src/components/diagram/PackEditor.test.js` | **characterization** — the real diagram library in jsdom, without layout: dragging a link is not covered |
 | Which artefact a drop sends to the device, when the user is asked, and what a provenance verdict may change | `src/utils/packs.test.js` | the decisions are pure functions; the component is not rendered, so the wiring itself is covered by the Java side |
 
 ## Windows filesystem findings
