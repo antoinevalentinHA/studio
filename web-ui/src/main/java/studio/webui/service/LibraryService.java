@@ -53,6 +53,8 @@ public class LibraryService {
     public static final String LOCAL_LIBRARY_PATH = "/.studio/library/";
     public static final String TMP_DIR_PROP = "studio.tmpdir";
     public static final String TMP_DIR_PATH = "/.studio/tmp/";
+    /** A copy that has not ended, or that a crash cut short. Never a pack. */
+    static final String PARTIAL_COPY_PREFIX = ".copying-";
 
     private final Logger LOGGER = LoggerFactory.getLogger(LibraryService.class);
 
@@ -178,6 +180,7 @@ public class LibraryService {
                 return new JsonArray(
                         paths
                                 .filter(path -> !path.equals(Paths.get(libraryPath())))
+                                .filter(path -> !path.getFileName().toString().startsWith(PARTIAL_COPY_PREFIX))
                                 .map(this::readPackFileCached)
                                 .filter(Optional::isPresent)
                                 .map(Optional::get)
@@ -332,11 +335,13 @@ public class LibraryService {
     }
 
     private static void copyIntoLibrary(Path produced, Path destination) throws IOException {
+        // Under a name the listing skips until it is whole: a pack cut short looks like any other
+        Path partial = destination.resolveSibling(PARTIAL_COPY_PREFIX + destination.getFileName());
         try {
-            FileUtils.copyDirectory(produced.toFile(), destination.toFile());
-        } catch (IOException e) {
-            FileUtils.deleteQuietly(destination.toFile());
-            throw e;
+            FileUtils.copyDirectory(produced.toFile(), partial.toFile());
+            Files.move(partial, destination);
+        } finally {
+            FileUtils.deleteQuietly(partial.toFile());
         }
     }
 

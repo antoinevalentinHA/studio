@@ -184,8 +184,24 @@ class LibraryConversionRouteTest {
 
             assertTrue(answer.getBoolean("success"), answer.encode());
             assertTrue(Files.isRegularFile(library.resolve(answer.getString("path")).resolve("ni")));
+            try (Stream<Path> entries = Files.list(library)) {
+                assertEquals(2, entries.count(), "the source and the folder, and nothing of the copy");
+            }
         } finally {
             FileUtils.deleteQuietly(tmp.toFile());
         }
+    }
+
+    @Test
+    @DisplayName("a copy into the library that a crash cut short is not offered as a pack")
+    void copyCutShort() throws Exception {
+        writeArchive(null);
+        String converted = convert("fs").getString("path");
+        LibraryService service = new LibraryService(new DatabaseMetadataService(true));
+        assertTrue(service.packs().encode().contains(converted));
+
+        Files.move(library.resolve(converted), library.resolve(".copying-" + converted));
+
+        assertFalse(service.packs().encode().contains(converted));
     }
 }
