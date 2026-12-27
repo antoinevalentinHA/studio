@@ -58,7 +58,7 @@ export const fetchTransferState = (transferId) => {
         .then(handleJsonOrError);
 };
 
-/** What the device holds that its index does not account for: {leftovers, missing}. */
+/** What the device holds that its index does not account for: {leftovers, missing, incomplete}, or {indexProblem, restorable}. */
 export const fetchDeviceCheck = () => {
     return fetch('/api/device/check')
         .then(handleJsonOrError);
@@ -67,6 +67,26 @@ export const fetchDeviceCheck = () => {
 /** Moves a leftover to this computer. Answers with the folder it is now in. */
 export const setAside = (name) => {
     return fetch('/api/device/setAside', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: JSON.stringify({name})
+    })
+        .then(handleJsonOrError);
+};
+
+/** Gives back to the device its last known list of packs. Answers with how many it names. */
+export const restoreIndex = () => {
+    return fetch('/api/device/restoreIndex', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: '{}'
+    })
+        .then(handleJsonOrError);
+};
+
+/** Lists again a leftover recognised as a pack this device had. */
+export const putBack = (name) => {
+    return fetch('/api/device/putBack', {
         method: "POST",
         headers: { "Content-Type" : "application/json" },
         body: JSON.stringify({name})

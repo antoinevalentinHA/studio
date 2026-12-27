@@ -198,6 +198,10 @@
     },
     "device": {
       "setAside": "Moved to this computer: {{path}}",
+      "indexRestored": "The list of packs is restored. {{count}} pack(s). Eject the device before unplugging it, then try each of them.",
+      "indexRestoredFailed": "The list of packs could not be restored.",
+      "putBack": "The pack is listed again, after the others. Eject the device before unplugging it, then try it.",
+      "putBackFailed": "The pack could not be listed again.",
       "setAsideFailed": "Failed to move this data. The original is removed only once it has been copied and checked.",
       "monitoring": {
         "plugged": "Story Teller plugged.",
@@ -331,6 +335,10 @@
         "EMPTY": "The device holds content, but its list of packs is empty.",
         "advice": "Do not add or remove anything for now: the packs are probably still on the device, and STUdio cannot tell them from what an interrupted transfer left. If this device really has no pack, add one to go on."
       },
+      "restorable": "STUdio kept a list of this device's packs. One of them is still there, and can be listed again:",
+      "restorable_plural": "STUdio kept a list of this device's packs. {{count}} of them are still there, and can be listed again:",
+      "restoreIndex": "Restore the list of packs",
+      "putBack": "Put back in the list",
       "incomplete": "These packs are on the device, but some of their files are missing or damaged, usually after an interrupted transfer. Move what remains to this computer, then add the pack again from the library.",
       "leftovers": "The device holds data that belongs to none of its packs, for instance after an interrupted transfer. It takes up space and can prevent a pack from being added. Moving it to this computer keeps a copy. Make sure no other tool is adding a pack to the device.",
       "folder": "Folder",

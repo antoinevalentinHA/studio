@@ -216,6 +216,30 @@ public class DeviceController {
                     }
                 }));
 
+        // Give back to the device its last known list of packs
+        router.post("/restoreIndex").blockingHandler(ctx -> storyTellerService.restoreIndex()
+                .whenComplete((count, e) -> {
+                    if (e != null) {
+                        LOGGER.error("Failed to restore the list of packs of the device", e);
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json")
+                                .end(Json.encode(new JsonObject().put("count", count)));
+                    }
+                }));
+
+        // List again a leftover recognised as a pack this device had
+        router.post("/putBack").blockingHandler(ctx -> storyTellerService.putBack(ctx.getBodyAsJson().getString("name"))
+                .whenComplete((done, e) -> {
+                    if (e != null) {
+                        LOGGER.error("Failed to list a pack of the device again", e);
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json")
+                                .end(Json.encode(new JsonObject().put("success", done)));
+                    }
+                }));
+
         // Dump important sectors
         router.post("/dump").handler(ctx -> {
             String outputPath = ctx.getBodyAsJson().getString("outputPath");
