@@ -1,88 +1,109 @@
-# 1. Ordre de fusion et devenir de chaque PR
+# 1. Fusions : ce qui est fait, ce qui manque, PR par PR
 
-## La procédure retenue
+Trois questions différentes, à ne plus confondre :
 
-Toujours **Create a merge commit**. Jamais *Squash* ni *Rebase* : les commits garderaient un autre identifiant, leurs auteurs seraient moins visibles et GitHub ne reconnaîtrait pas les PR déjà contenues dans #80.
+- **Fusionner** demande que le changement soit relu, testé et sans conflit, et que son auteur le dise prêt.
+- **Qualifier sur matériel réel** demande un essai sur une Lunii. Cela ne bloque la fusion que des changements dont la preuve manquante est justement celle-là : ceux qui changent ce qui est écrit sur la carte, ou la façon de la reconnaître.
+- **Publier** demande tout ce qui est dans `master`, qualifié ensemble.
 
-1. Fusionner une par une, dans cet ordre, sept PR de @lgnap : **#62, #57, #55, #66, #58, #54, #67**. Aucun conflit.
-2. Fusionner **#80**. Aucun conflit. Elle apporte #63 et #60, puis toutes les autres.
-3. Vérifier que `master` est bien le code qualifié :
+`master` peut donc contenir du code non essayé sur une Lunii. **`master` n'est pas une version**, et aucune n'en a été tirée.
 
-   ```sh
-   git fetch origin && git rev-parse origin/master^{tree}
-   ```
+## Fusionnées dans `master` le 27 décembre 2026
 
-   Résultat attendu : `66e5ce1ad2fbfd1f17c844c8d5e8986df9242dc0`. Cette suite a été répétée localement, et donne exactement cet arbre. Il sera différent si autre chose a été fusionné entre-temps, y compris ce dossier.
+Une par une, dans cet ordre, avec un commit de fusion, CI de `master` verte avant de passer à la suivante. Les commits de @lgnap sont intacts, à son nom.
 
-**Pourquoi pas #63 et #60 une par une ?** Elles sont en conflit entre elles et avec #58. Les résoudre séparément remet #80 en conflit (`PackDiagramWidget.js`), même avec les mêmes choix. Dans #80, les conflits sont déjà résolus et testés, et les commits de lgnap y sont intacts.
-
-**Plus simple encore** : fusionner #80 seule donne le même arbre. L'étape 1 a un mérite : chaque contribution de lgnap apparaît à son nom dans l'historique de `master`.
-
-### Si une branche bouge avant la fusion
-
-- **lgnap pousse sur une de ses neuf PR** : #80 contient l'ancienne version. L'intégrer dans `claude/upbeat-bohr-bp01dc`, retester, et qualifier le nouveau commit.
-- **Une des PR est refusée** : ne pas fusionner #80, qui l'apporterait. Refaire l'intégration sans elle.
-
-## Ce que devient chaque PR après la fusion de #80
-
-GitHub marque une PR comme *Merged* quand son dernier commit est dans `master`. C'est automatique pour les 27 PR contenues dans #80, à condition que la tête soit celle du tableau.
-
-| PR | Auteur | Sujet | Tête | Après la fusion de #80 |
+| PR | Auteur | Sujet | Commit de fusion | Essai sur Lunii, avant de publier |
 |---|---|---|---|---|
-| #54 | lgnap | Ordre des packs au-delà de l'écran | `8d6298d` | fusionnée |
-| #55 | lgnap | Origine exacte | `57b3f60` | fusionnée. Relire l'issue #46, qu'elle traite |
-| #57 | lgnap | Requêtes à GitHub bornées | `a8c69ab` | fusionnée |
-| #58 | lgnap | HTML nettoyé | `0e48585` | fusionnée |
-| **#59** | lgnap | Formats de fichiers | `a2f8beb` | **reste ouverte** |
-| #60 | lgnap | Plusieurs versions d'une histoire | `675b968` | fusionnée, avec la correction du texte |
-| **#61** | lgnap | Version du firmware | `c30ee84` | **reste ouverte** |
-| #62 | lgnap | Dependabot pour les actions | `dd54b16` | fusionnée |
-| #63 | lgnap | Page qui résiste aux erreurs | `6a9a7c4` | fusionnée |
-| #66 | lgnap | Couverture, CONTRIBUTING | `274b17d` | fusionnée |
-| #67 | lgnap | Zip d'un dossier de pack | `d49b066` | fusionnée |
-| #69 | mainteneur | Démarrage fiable | `46e357d` | fusionnée |
-| #70 | mainteneur | Conversions | `a3045ab` | fusionnée |
-| #71 | mainteneur | Bibliothèque rapide et sûre | `45e0299` | fusionnée |
-| #72 | mainteneur | Page sans réseau | `1cd3ac0` | fusionnée |
-| #73 | mainteneur | Annonces et versions de ce fork | `1e2aeb5` | fusionnée |
-| #74 | mainteneur | Écriture sûre sur l'appareil | `e117b0f` | fusionnée |
-| #75 | mainteneur | Vérification de l'appareil | `69f5535` | fusionnée |
-| #76 | mainteneur | Détection sans USB | `31050c1` | fusionnée |
-| #77 | mainteneur | Tests FAT32 en CI | `19edee3` | fusionnée |
-| #78 | mainteneur | Bibliothèque sans souris | `a65803b` | fusionnée |
-| #79 | mainteneur | Archives avec Java | `3de8cff` | fusionnée |
-| #80 | mainteneur | Ensemble et documentation | `f8f2a80` | c'est elle que l'on fusionne |
-| #81 | mainteneur | Copies et restauration de la liste | `883be21` | fusionnée |
-| #82 | mainteneur | Tests de l'éditeur | `b62a593` | fusionnée |
-| #83 | mainteneur | Corrections de l'éditeur | `4e3b505` | fusionnée |
-| #84 | mainteneur | Éditeur sans souris | `44d8c3b` | fusionnée |
-| #85 | mainteneur | Noms des packs officiels | `8bf5b93` | fusionnée |
-| #86 | mainteneur | Node 24 | `09f3963` | fusionnée. Relire l'issue #44, qu'elle traite |
+| #62 | lgnap | Dependabot pour les actions | `712e294` | aucun |
+| #57 | lgnap | Requêtes à GitHub bornées | `4d826e4` | aucun |
+| #55 | lgnap | Origine exacte | `25b489f` | aucun |
+| #66 | lgnap | Couverture, CONTRIBUTING | `7b0ba2a` | aucun |
+| #77 | mainteneur | Tests FAT32 en CI | `1ced3b1` | aucun |
+| #82 | mainteneur | Tests de l'éditeur | `75f5037` | aucun |
+| #72 | mainteneur | Page sans réseau | `a5ec6ff` | aucun |
+| #70 | mainteneur | Conversions | `6d06a22` | 3.7 : écouter, et regarder les images |
+| #71 | mainteneur | Bibliothèque rapide et sûre | `0f853fa` | aucun |
+| #85 | mainteneur | Noms des packs officiels | `49aa5d0` | aucun |
+| #69 | mainteneur | Démarrage fiable | `df95a23` | aucun |
+| #73 | mainteneur | Annonces et versions de ce fork | `2d0515c` | aucun. Avant de publier : remplacer `ANNOUNCE.md` |
+| #78 | mainteneur | Bibliothèque sans souris | `45a044e` | 3.1 et 3.4, avec les boutons |
+| #83 | mainteneur | Corrections de l'éditeur | `5d6ff52` | 3.8 : le bouton maison d'un menu |
+| #84 | mainteneur | Éditeur sans souris | `7986c46` | 3.8 |
+| #86 | mainteneur | Node 24 | `8ca6ddf` | aucun |
 
-#87 contient ce dossier et rien d'autre. Elle se fusionne quand on veut, de préférence après #80 et la vérification de l'arbre.
+`master` est alors à `8ca6ddf92d7735b1f99ff33d1f622e90aa84fcfe`. Le même code, testé localement avant les fusions : 393 tests Java sans échec, dont 39 ignorés, et 157 tests JavaScript.
 
-Les PR #69 à #86 ont été préparées avec l'aide d'une IA, comme leurs commits l'indiquent.
+« Essai sur Lunii » renvoie aux lignes du [document 2](2-qualification-lunii.md) : utiles avant de publier, elles ne bloquaient pas la fusion, car aucune de ces PR ne modifie le module `driver`, qui lit et écrit la carte. #70, #83 et #84 changent ce que contient un pack avant son envoi, sans changer de format : c'est à écouter avant de publier.
 
-**À faire à la main ensuite**, car GitHub ne le fait pas : vérifier que les 27 PR sont bien marquées fusionnées, relire les issues #44, #46 et #68 avant de les fermer, laisser #45 ouverte (elle demande une décision), et supprimer les branches `claude/…`, dont `claude/integration-lgnap-9` et `claude/pr60-dialog-text`, qui n'ont pas de PR.
+Six branches du mainteneur ont reçu un commit de fusion de `master` avant d'être fusionnées : #69, #71, #78 et #86 pour un conflit, #73 parce qu'elle aurait cassé un test de #57 sans conflit signalé, #84 parce que GitHub ne savait pas la fusionner seul. Les résolutions viennent du candidat.
 
-## Les deux PR qui attendent
+## Pas fusionnées
 
-Essayées ensemble par-dessus l'intégration, avant ses deux dernières retouches de texte : 490 tests Java passent.
+### Il manque une preuve sur matériel réel
 
-| PR | Condition | Conflit à prévoir après #80 |
+Ces PR changent l'écriture sur la carte, sa réparation ou sa détection. Leurs tests et leur CI passent, et elles sont sans conflit avec `master`. Il ne manque que l'essai.
+
+| PR | Pour la fusionner | En plus, pour publier |
 |---|---|---|
-| **#61** | Les octets du `.md` d'un appareil en firmware 3.3 (document 2, étape 1). Il faut `33 2E 33 00` à partir du troisième | `StoryTellerService.java` : garder le bloc de `master`, avec la ligne `firmware` de #61 |
-| **#59** | La modification demandée dans la relecture du 10 novembre | `README.md` : garder celui de `master` |
+| #74 Écriture sûre | Étape 0, lignes 2.1 à 2.3 et 2.5 à 2.7 sur la clé, puis 3.1, 3.3 et 3.6 sur **un** appareil | Étape 3 complète sur les deux appareils |
+| #75 Vérification de l'appareil | #74 fusionnée. Étape 1 sans fausse alerte sur **un** appareil, et 2.1 (déplacer un reste) | Étape 1 sur les deux appareils |
+| #76 Détection sans USB | #75 fusionnée. Étape 1 avec `-Dstudio.detection=partition` sur **un** appareil | Étape 6, Mac Apple Silicon, pour le promettre |
+| #81 Copies et restauration | #75 fusionnée. Lignes 2.8 à 2.10 sur la clé, puis étape 4 sur **un** appareil | Étape 4 sur les deux appareils |
+| #61 Version du firmware (lgnap) | Les octets du `.md` en firmware 3.3 (étape 1, une commande, lecture seule). Il faut `33 2E 33 00` à partir du troisième. Ce n'est pas un brouillon | Étape 1 sur les deux appareils |
 
-Après #80, `CONTRIBUTING.md` renvoie à `FORMATS.md`, qui n'arrive qu'avec #59 : ce lien est mort jusque-là.
+**#79, archives avec Java**, n'a pas besoin d'essai pour elle-même. Elle contient les commits de #76, sans laquelle une archive Apple Silicon ne verrait aucun appareil : elle attend donc #76. Pour publier : l'archive `macos-arm64` du commit à publier doit avoir été construite.
 
-## Si l'on veut fusionner les PR #69 à #86 séparément
+### L'auteur ne les a pas déclarées prêtes
 
-Déconseillé : ni l'arbre final ni l'absence de conflit ne sont garantis, et le résultat est à requalifier. Dépendances à respecter :
+Ces six PR de lgnap sont des **brouillons**. C'est à lgnap de les déclarer prêtes : ni leur état ni leurs branches n'ont été modifiés. La relecture n'a rien trouvé qui bloque les cinq premières.
 
-- #74 → #75 → #76 et #81 ;
-- #69 et #76 → #79 ;
-- #71 → #85 ;
-- #82 → #83 → #84 → #86, et #78 → #84.
+| PR | Pour la fusionner, après que lgnap l'a déclarée prête | Conflit avec `master` | Essai sur Lunii, avant de publier |
+|---|---|---|---|
+| #54 Ordre des packs | rien d'autre | aucun, 166 tests JavaScript passent avec elle | 3.4. lgnap l'a essayée sur un appareil |
+| #58 HTML nettoyé | résoudre le conflit | `PackDiagramWidget.js`, `yarn.lock` | aucun |
+| #63 Page qui résiste aux erreurs | résoudre le conflit | `PackDiagramWidget.js` | aucun |
+| #60 Plusieurs versions | résoudre le conflit, puis fusionner la correction du texte, sur `claude/pr60-dialog-text` | `PackLibrary.js` | 3.6 |
+| #67 Zip d'un dossier de pack | résoudre le conflit, puis reprendre de #80 la correction qui garde l'ancien pack jusqu'à l'arrivée du nouveau | `LibraryService.java`, `TESTING.md` | 3.1, avec un tel pack |
+| #59 Formats de fichiers | la modification demandée le 10 novembre | `README.md` : garder celui de `master` | aucun |
 
-Les résolutions de conflits avec les PR de lgnap sont listées dans la description de #80. Deux cassent des tests **sans conflit signalé** : #57 avec #73, et #54 avec #75.
+Les conflits de #58, #60, #63 et #67 viennent des PR fusionnées le 27 décembre. **Ils sont déjà résolus et testés dans #80** : les résolutions sont listées dans sa description, et lgnap n'a pas à les refaire.
+
+### #80, le candidat d'intégration
+
+**Ne pas la fusionner maintenant.** Elle contient les cinq brouillons de lgnap et les PR qui attendent un essai : la fusionner les ferait toutes entrer d'un coup.
+
+Elle est conservée telle quelle, à `f8f2a800cc216496632f33658c3567b2d5c4325d`. Vérifié avec Git : la fusionner dans `master` après les fusions ci-dessus ne donne aucun conflit, et exactement l'arbre du candidat, `66e5ce1ad2fbfd1f17c844c8d5e8986df9242dc0`, à ce dossier près. Une qualification faite sur le candidat reste donc valable pour ce que deviendra `master`.
+
+GitHub y affiche pourtant un conflit : son outil échoue quand deux branches ont plusieurs ancêtres communs, ce que Git sait traiter. **Ne pas utiliser *Resolve conflicts* sur sa page**, ce qui changerait le candidat. Le jour venu, fusionner sur une autre branche et ouvrir une PR depuis celle-ci :
+
+```sh
+git fetch origin && git switch -c integration-finale origin/master
+git merge --no-ff f8f2a800cc216496632f33658c3567b2d5c4325d
+git diff --stat f8f2a800cc216496632f33658c3567b2d5c4325d   # rien, sauf docs/campagne-2026-12
+```
+
+Si `master` a reçu autre chose entre-temps, la dernière commande le montrera.
+
+Pour la fusionner : que tout ce qu'elle contient encore soit fusionnable, d'après les deux tableaux ci-dessus. Si une partie seulement l'est, fusionner les PR une par une et garder #80 pour ses documents (README, `docs/FORK.md`, `docs/PROJECT.md`), à fusionner en dernier.
+
+## Pour publier une version
+
+Aucune de ces conditions ne bloque une fusion.
+
+1. Tout ce qui est annoncé est dans `master`.
+2. Étapes 0 à 4 du document 2 conformes sur les deux appareils, sur le code publié. Si l'arbre de `master` diffère de celui du candidat, ailleurs que dans `docs/`, refaire au moins les lignes touchées par la différence.
+3. Les cinq archives du workflow *Packages* (#79) construites sur le commit publié.
+4. `ANNOUNCE.md` remplacé : avec #73, l'application affiche celui de ce dépôt.
+5. Un numéro de version distinct de `0.4.3-fork.2`.
+
+Tant que #74, #75, #76, #79 et #81 ne sont pas fusionnées, le code qui écrit sur la carte est celui que `master` avait avant le 27 décembre.
+
+## Règles pour la suite
+
+- Toujours **Create a merge commit** : jamais *Squash* ni *Rebase*, qui changeraient les commits des contributeurs.
+- Une PR à la fois, et attendre la CI de `master`.
+- Ordre des PR restantes : #74, #75, puis #76 et #81, puis #79.
+- #54 et #75 cassent deux tests **sans conflit signalé**. La correction est dans #80.
+- Après les fusions, relire les issues #44, #46 et #68 avant de les fermer. #45 demande une décision.
+- `CONTRIBUTING.md` renvoie à `FORMATS.md`, qui n'arrive qu'avec #59 : ce lien est mort jusque-là.
+- Les PR #69 à #86 ont été préparées avec l'aide d'une IA, comme leurs commits l'indiquent.

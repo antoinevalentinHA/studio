@@ -4,6 +4,17 @@
 
 ## Ce que ce protocole doit établir
 
+**Pour débloquer des fusions, le protocole entier n'est pas nécessaire.** Un seul appareil et une clé USB suffisent :
+
+| À faire | Débloque |
+|---|---|
+| Étape 1, les 8 octets du `.md` : une commande, lecture seule | #61, en 5 minutes |
+| Étapes 0 et 1, lignes 2.1 à 2.3, 2.5 à 2.7, 3.1, 3.3, 3.6 | #74, puis #75 |
+| Étape 1 avec `-Dstudio.detection=partition` | #76, puis #79 |
+| Lignes 2.8 à 2.10, puis étape 4 | #81 |
+
+Le reste sert à publier.
+
 Une version peut perdre le statut de préversion si les étapes 0 à 4 passent sur vos deux appareils. Les étapes 5 et 6 élargissent ce que l'on peut promettre.
 
 | Étape | Question | Risque pour l'appareil | Durée estimée |
@@ -101,7 +112,7 @@ Puis abîmer la liste exprès, STUdio fermé, **en vérifiant deux fois que `E:`
 
 2.10 : en détection par partition, une carte sans `.pi` peut ne pas être reconnue du tout. Notez ce qui se passe. Avec l'USB, elle doit l'être, et la restauration proposée.
 
-**Ne passez à l'étape 3 que si toutes les lignes sont conformes.**
+**Ne passez à l'étape 3 que si toutes les lignes essayées sont conformes.**
 
 ## Étape 3 – Opérations courantes, sur l'appareil
 

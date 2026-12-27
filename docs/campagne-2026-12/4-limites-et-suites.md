@@ -25,7 +25,7 @@ Les PR #69 à #86 ont été relues deux fois par des agents indépendants, qui s
 - **Dans l'éditeur**, après un clic sur un bouton d'un nœud, *Suppr* ne fait rien : cliquer d'abord ailleurs sur le nœud. L'étiquette lue pour un port n'est à jour qu'une fois le port redessiné.
 - **Le serveur ne vérifie pas l'en-tête `Host`**. Le faire casserait un mandataire local avec authentification, usage documenté.
 - **Archives non signées** : macOS et Windows avertissent à l'ouverture.
-- **101 avis de sécurité** restent dans les outils de construction JavaScript, dont 6 critiques, contre 290 et 20 avant #86 (`yarn audit`, décembre 2026).
+- **101 avis de sécurité** restent dans les outils de construction JavaScript, dont 6 critiques, contre 290 et 20 avant #86 (`yarn audit`, décembre 2026, sur le candidat).
 - **`ANNOUNCE.md`** contient encore l'annonce de la 0.4.2 d'origine, et c'est elle que l'application affiche. À remplacer le jour de la version.
 
 ## Chantiers différés
@@ -42,7 +42,7 @@ Aucun n'est commencé. Dans l'ordre d'utilité :
 
 ## Décisions qui attendent le mainteneur
 
-- Qualifier avant ou après avoir fusionné. Le code est le même dans les deux cas, si l'arbre est celui du document 1.
+- Quand essayer sur un appareil les PR qui n'attendent que cela (document 1).
 - Le sort de #59 et de #61.
 - L'issue #45 : accepter ou non une adresse d'écoute réglable.
 - Le numéro de la prochaine version. Le document 3 propose `0.5.0`.

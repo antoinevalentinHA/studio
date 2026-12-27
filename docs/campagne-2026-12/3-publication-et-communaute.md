@@ -27,8 +27,8 @@ Trois promesses, dans cet ordre, chacune vérifiable :
 
 | Étape | Condition pour passer à la suivante |
 |---|---|
-| **1. Fusionner** (document 1) | CI verte sur `master` |
-| **2. Qualifier** (document 2) | étapes 0 à 4 conformes |
+| **1. Fusionner** (document 1), en partie fait | CI verte sur `master`. Chaque PR suit ses propres conditions |
+| **2. Qualifier** (document 2) | étapes 0 à 4 conformes, sur le code à publier |
 | **3. Préversion** `0.5.0-rc.1`, sans annonce large | trois à cinq volontaires, dont un Mac Apple Silicon et si possible un firmware 2.x |
 | **4. Version** `0.5.0` | deux semaines sans perte de données signalée |
 | **5. Annoncer** | |
@@ -44,7 +44,7 @@ Pourquoi `0.5.0` : la façon d'installer, l'éditeur et l'écriture sur l'appare
 | Qui | Quoi | Où le dire |
 |---|---|---|
 | **marian-m12l** | A créé STUdio et l'essentiel de la rétro-ingénierie | première phrase de toute annonce |
-| **lgnap** | 6 PR fusionnées, 11 ouvertes : les tests des formats sur lesquels tout repose, la sécurité de la page, les versions multiples, l'ordre des packs essayé sur un appareil, le guide de contribution | nommé dans les notes de version, avec la liste de ses apports |
+| **lgnap** | 10 PR fusionnées, 7 ouvertes : les tests des formats sur lesquels tout repose, la sécurité de la page, les versions multiples, l'ordre des packs essayé sur un appareil, le guide de contribution | nommé dans les notes de version, avec la liste de ses apports |
 | **o-daneel** | Lunii.QT et la documentation du firmware V3 | notes de version, « Voir aussi » |
 | **kairoh** | L'idée des adresses relatives, reprise par lgnap | `docs/FORK.md`, déjà fait |
 | **appenzellois** | Le guide illustré du wiki | README, déjà fait |
