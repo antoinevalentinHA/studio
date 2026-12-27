@@ -18,6 +18,12 @@
       "empty": "Aucun pack d'histoires dans l'appareil.",
       "removePack": "Supprimer ce pack d'histoires de l'appareil",
       "sdcardsize": "Taille Carte SD :",
+      "check": {
+        "failed": "Le contenu de l'appareil n'a pas pu être vérifié.",
+        "index": "La liste des packs de l'appareil est endommagée",
+        "found": "{{count}} élément à vérifier sur l'appareil",
+        "found_plural": "{{count}} éléments à vérifier sur l'appareil"
+      },
       "sdcardunit": "Go",
       "packs": {
         "length" : "Nombre de packs :"
@@ -156,6 +162,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio a été redémarré pendant le transfert, dont l'issue n'est pas connue. Vérifiez le pack avant de compter dessus."
+    },
     "channel": {
       "lost": "Connexion au suivi interrompue. Un transfert en cours n'est pas affecté. Reconnexion...",
       "restored": "Connexion au suivi rétablie."
@@ -187,6 +196,8 @@
       "packFileWrongType": "Le fichier du pack d'histoires doit être au format archive ZIP ou au format binaire (extension .pack)."
     },
     "device": {
+      "setAside": "Déplacé sur cet ordinateur : {{path}}",
+      "setAsideFailed": "Échec du déplacement de ces données. L'original n'est supprimé qu'une fois copié et vérifié.",
       "monitoring": {
         "plugged": "Fabrique à histoires branchée.",
         "unplugged": "Fabrique à histoires débranchée.",
@@ -206,7 +217,7 @@
       "convertingFailed": "Échec de la conversion du pack.",
       "noConvertingFailed": "Échec de la récupération du pack.",
       "adding": "Ajout du pack à l'appareil...",
-      "added": "Pack ajouté à l'appareil.",
+      "added": "Pack ajouté à l'appareil. Éjectez l'appareil avant de le débrancher.",
       "addingFailed": "Échec de l'ajout du pack à l'appareil.",
       "trackingLost": "Suivi du transfert interrompu. Le transfert est toujours en cours sur l'appareil : ne débranchez pas. L'état sera vérifié à la reconnexion.",
       "removing": "Retrait du pack de l'appareil...",
@@ -265,6 +276,7 @@
 
   "dialogs": {
     "shared": {
+      "close": "Fermer",
       "yes": "Oui",
       "no": "Non",
       "ok": "OK"
@@ -308,6 +320,23 @@
           "content": "<p><strong>Le diagramme représente un pack d'histoires</strong>, commençant par le point d'entrée et définissant comment l'utilisateur navigue entre les nœuds. Quelques points notables : <ul><li>Le point d'entrée du pack d'hitoires / diagramme peut être soit un Nœud Départ, soit un Nœud de Scène</li><li>Lors de l'utilisation des Nœuds Experts, vous pouvez enchaîner Nœuds de Scène et Nœuds d'Action comme vous le souhaitez, mais gardez en tête la \"règle d'or\": un Nœud de Scène ne peut pointer que vers un Nœud d'Action, et un Nœud d'Action contient une liste de Nœuds de Scène uniquement.</li><li>Vous pouvez mélanger Nœuds Experts et Nœuds Simplifiés si vous le souhaitez. L'éditeur empêchera la création de liens ne suivant pas la \"règle d'or\".</li></ul></p><p><strong>Les ressources image</strong> doivent respecter les critères suivants : <ul><li>Les format supportés sont BMP (24-bits), PNG** (sans canal alpha) and JPEG** (les formats marqués d'astérisques sont automatiquement convertis lors du transfert vers l'appareil)</li><li><strong>Les dimensions de l'image doivent être  320x240</strong></li><li>Les images peuvent être en couleurs, bien que certaines couleurs ne seront certainement pas affichées fidèlement par l'écran situé derrière le boîtier en plastique. Gardez à l'esprit que la couleur du boîtier peut changer, comme c'est le cas pour la récente édition de Noël.</li></ul></p><p><strong>Les ressources audio</strong>  doivent respecter les critères suivants : <ul><li>Les formats supportés sont WAVE (16-bits signés, mono, 32000 Hz), MP3** (44100 Hz) and OGG/Vorbis** (44100 Hz) (les formats marqués d'astérisques sont automatiquement convertis lors du transfert vers l'appareil)</li><li>Pour une meilleure lecture, les fichiers audio doivent inclure un court \"blanc\" (environ 400 ms pour les sons courts, quelques secondes pour une longue histoire) en début et fin de fichier.</li><li>Le volume doit être assez élevé. Visez un niveau de pics autour de -3dB ou supérieur, et une moyenne RMS autour de -20dB.</li></ul></p>"
         }
       }
+    },
+    "deviceCheck": {
+      "title": "Vérification de l'appareil",
+      "nothing": "Plus rien à traiter.",
+      "indexProblem": {
+        "UNREADABLE": "La liste des packs de l'appareil est absente ou illisible.",
+        "DAMAGED": "La liste des packs de l'appareil est endommagée, sans doute parce qu'il a été débranché pendant une écriture.",
+        "EMPTY": "L'appareil contient des données, mais sa liste de packs est vide.",
+        "advice": "N'ajoutez et ne supprimez rien pour l'instant : les packs sont sans doute toujours sur l'appareil, et STUdio ne peut pas les distinguer des restes d'un transfert interrompu. Si cet appareil n'a vraiment aucun pack, ajoutez-en un pour continuer."
+      },
+      "incomplete": "Ces packs sont sur l'appareil, mais certains de leurs fichiers sont absents ou endommagés, le plus souvent après un transfert interrompu. Déplacez ce qu'il en reste sur cet ordinateur, puis ajoutez de nouveau le pack depuis la bibliothèque.",
+      "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie. Assurez-vous qu'aucun autre outil n'est en train d'ajouter un pack à l'appareil.",
+      "folder": "Dossier",
+      "index": "Liste de packs temporaire",
+      "setAside": "Déplacer sur cet ordinateur",
+      "missing": "Ces packs figurent dans la liste de l'appareil, mais leur contenu n'y est pas. Ajoutez-les à nouveau depuis la bibliothèque, ou retirez-les de la liste.",
+      "removeEntry": "Retirer de la liste"
     },
     "library": {
       "removeFromDevice": {

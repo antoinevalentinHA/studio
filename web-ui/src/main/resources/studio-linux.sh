@@ -12,16 +12,21 @@ while [ -h "$SCRIPT" ]; do
 done
 STUDIO_PATH="$(CDPATH= cd -- "$(dirname -- "$SCRIPT")" && pwd)"
 
-# The first Java that runs and is recent enough: the one pointed at by JAVA_HOME, then the one in the
-# PATH. JAVA_HOME often still points at an older one.
+# The first Java that runs and is recent enough: the one that comes with STUdio if there is one, then
+# the one pointed at by JAVA_HOME, then the one in the PATH. JAVA_HOME often still points at an older
+# one, and the one that comes with STUdio only runs on the machines the archive was made for.
 JAVA=
 JAVA_VERSION=
-for CANDIDATE in "${JAVA_HOME:+$JAVA_HOME/bin/java}" java; do
+for CANDIDATE in "$STUDIO_PATH/java/bin/java" "${JAVA_HOME:+$JAVA_HOME/bin/java}" java; do
     [ -n "$CANDIDATE" ] || continue
     VERSION="$("$CANDIDATE" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' | head -n 1)"
     if [ -n "$VERSION" ] && [ "$VERSION" -ge 11 ]; then
         JAVA="$CANDIDATE"
         break
+    fi
+    if [ "$CANDIDATE" = "$STUDIO_PATH/java/bin/java" ] && [ -e "$CANDIDATE" ]; then
+        echo "The Java that comes with this archive does not run on this machine. Looking for another one." >&2
+        echo "Le Java fourni dans cette archive ne fonctionne pas sur cette machine. Recherche d'un autre." >&2
     fi
     JAVA_VERSION="${JAVA_VERSION:-$VERSION}"
 done

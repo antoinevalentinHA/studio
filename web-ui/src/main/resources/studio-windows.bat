@@ -4,10 +4,10 @@ set "STUDIO_PATH=%~dp0"
 :: Without its trailing backslash: "...\" at the end of a quoted argument escapes the quote
 if "%STUDIO_PATH:~-1%"=="\" set "STUDIO_PATH=%STUDIO_PATH:~0,-1%"
 
-:: The first Java that runs and is recent enough: the one pointed at by JAVA_HOME, then the one in the
-:: PATH. JAVA_HOME often still points at an older one, and Java 8 does not know --version.
+:: The first Java that runs and is recent enough: the one that comes with STUdio if there is one, then
+:: the one pointed at by JAVA_HOME, then the one in the PATH. JAVA_HOME often still points at an older one, and Java 8 does not know --version.
 set "STUDIO_JAVA="
-for %%J in ("%JAVA_HOME%\bin\java.exe" "java") do (
+for %%J in ("%STUDIO_PATH%\java\bin\java.exe" "%JAVA_HOME%\bin\java.exe" "java") do (
     if not defined STUDIO_JAVA %%J --version > nul 2>&1 && set "STUDIO_JAVA=%%~J"
 )
 if not defined STUDIO_JAVA set "STUDIO_JAVA=java"

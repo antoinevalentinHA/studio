@@ -244,11 +244,10 @@ class ReadPathHardeningTest {
         }
 
         @Test
-        @DisplayName("a pack whose 'ni' is present but unreadable still fails the listing")
+        @DisplayName("a pack whose 'ni' is truncated is reported by the check, and hides nothing else")
         void aCorruptNodeIndexIsNotSwallowed() throws IOException {
-            // The tolerance is deliberately narrow. A `ni` that exists but cannot be parsed is a real
-            // parsing defect of an existing pack, not an orphan entry, and it must keep surfacing.
-            // Turning this into a silent skip would hide genuine corruption.
+            // It used to fail the whole listing, so that corruption would surface. It did, by hiding
+            // every other pack and refusing every upload. The check of the device now names the pack.
             FsStoryTellerAsyncDriver driver = DriverTestSupport.pluggedDriverMountedOn(partition);
             materialise(driver, PRESENT);
             Path folder = partition.resolve(".content").resolve(driver.computePackFolderName(ORPHAN.toString()));
@@ -256,8 +255,9 @@ class ReadPathHardeningTest {
             Files.write(folder.resolve("ni"), new byte[]{0x01});   // too short to hold a version
             writeIndex(encode(PRESENT, ORPHAN));
 
-            assertThrows(Throwable.class, () -> driver.getPacksList().join(),
-                    "an unparseable pack must not be silently skipped");
+            assertEquals(List.of(PRESENT), listedUuids(driver));
+            assertTrue(driver.checkPartition().join().getIncomplete().stream()
+                    .anyMatch(pack -> pack.getUuid().equals(ORPHAN)));
         }
 
         @Test

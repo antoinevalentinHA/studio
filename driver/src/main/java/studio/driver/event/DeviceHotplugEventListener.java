@@ -9,6 +9,7 @@ package studio.driver.event;
 import org.usb4java.Device;
 
 public interface DeviceHotplugEventListener {
+    /** @param device the USB device, or {@code null} for one that is known by its partition alone */
     void onDevicePlugged(Device device);
     void onDeviceUnplugged(Device device);
 }
