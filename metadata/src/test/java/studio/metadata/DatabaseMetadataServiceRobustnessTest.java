@@ -6,19 +6,26 @@
 
 package studio.metadata;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -148,5 +155,99 @@ class DatabaseMetadataServiceRobustnessTest {
             assertTrue(b >= 0, "a byte outside ASCII");
         }
         assertEquals(title, new DatabaseMetadataService(true).getUnofficialMetadata(PACK_A).get().getTitle());
+    }
+
+    @Test
+    @DisplayName("an unexpected entry of the official database costs only itself")
+    void oddOfficialEntries() throws IOException {
+        write(root.resolve("official.json"),
+                "{\"a\":{\"title\":\"no uuid\"},\"b\":\"text\",\"c\":{\"uuid\":\"" + OFFICIAL + "\","
+                        + "\"locales_available\":{\"fr_FR\":{}},\"localized_infos\":{\"fr_FR\":{\"title\":\"Suzanne\",\"description\":\"\",\"image\":{\"image_url\":\"/x.png\"}}}}}");
+
+        assertTrue(new DatabaseMetadataService(false).getOfficialMetadata(OFFICIAL).isPresent());
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "creating a symbolic link needs a privilege there")
+    @DisplayName("a database shared through a link stays shared")
+    void linkedDatabase() throws IOException {
+        Path shared = root.resolve("shared.json");
+        write(shared, "{}");
+        Files.createSymbolicLink(unofficial, shared);
+
+        new DatabaseMetadataService(true).refreshUnofficialMetadata(pack(PACK_A, "A"));
+
+        assertTrue(Files.isSymbolicLink(unofficial));
+        assertTrue(new String(Files.readAllBytes(shared), StandardCharsets.UTF_8).contains(PACK_A));
+        try (Stream<Path> files = Files.list(root)) {
+            assertEquals(3, files.count(), "nothing is left of the write");
+        }
+    }
+
+    @Test
+    @DisplayName("two processes writing at once never leave half a database")
+    void twoWriters() throws Exception {
+        // Two class loaders stand for two processes: they share nothing but the file
+        AtomicBoolean stop = new AtomicBoolean();
+        List<Thread> writers = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            Class<?> serviceType = isolated("studio.metadata.DatabaseMetadataService");
+            Class<?> packType = serviceType.getClassLoader().loadClass("studio.metadata.DatabasePackMetadata");
+            Object service = serviceType.getConstructor(boolean.class).newInstance(true);
+            char[] thumbnail = new char[300_000 + 200_000 * i];
+            Arrays.fill(thumbnail, 'x');
+            Object pack = packType.getConstructor(String.class, String.class, String.class, String.class, boolean.class)
+                    .newInstance(i == 0 ? PACK_A : PACK_B, "title", null, new String(thumbnail), false);
+            Object other = packType.getConstructor(String.class, String.class, String.class, String.class, boolean.class)
+                    .newInstance(i == 0 ? PACK_A : PACK_B, "another", null, new String(thumbnail), false);
+            Thread writer = new Thread(() -> {
+                for (int turn = 0; !stop.get(); turn++) {
+                    try {
+                        serviceType.getMethod("refreshUnofficialMetadata", packType).invoke(service, turn % 2 == 0 ? pack : other);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            writers.add(writer);
+        }
+        writers.forEach(Thread::start);
+        try {
+            long end = System.currentTimeMillis() + 2000;
+            while (System.currentTimeMillis() < end) {
+                byte[] content = readUnlessBeingReplaced();
+                if (content != null) {
+                    JsonParser.parseString(new String(content, StandardCharsets.UTF_8)).getAsJsonObject();
+                }
+            }
+        } finally {
+            stop.set(true);
+            for (Thread writer : writers) {
+                writer.join();
+            }
+        }
+    }
+
+    /** Windows refuses to open a file at the moment it is replaced. That is not half a database. */
+    private byte[] readUnlessBeingReplaced() {
+        try {
+            return Files.readAllBytes(unofficial);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private Class<?> isolated(String name) throws ClassNotFoundException {
+        URL[] classes = {DatabaseMetadataService.class.getProtectionDomain().getCodeSource().getLocation()};
+        return new URLClassLoader(classes, getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String type, boolean resolve) throws ClassNotFoundException {
+                if (!type.startsWith("studio.metadata.Database")) {
+                    return super.loadClass(type, resolve);
+                }
+                Class<?> loaded = findLoadedClass(type);
+                return loaded != null ? loaded : findClass(type);
+            }
+        }.loadClass(name);
     }
 }

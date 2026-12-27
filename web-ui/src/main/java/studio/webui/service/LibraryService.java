@@ -631,15 +631,21 @@ public class LibraryService {
                 // Refused before anything is deleted, moved or created.
                 return false;
             }
-            File dest = destination.get().toFile();
-            if (dest.exists()) {
-                boolean deleted = dest.delete();
-                // Handle failure
-                if (!deleted) {
-                    return false;
-                }
+            Path dest = destination.get();
+            if (Files.isDirectory(dest)) {
+                // A pack that is a folder is not replaced by a file
+                return false;
             }
-            FileUtils.moveFile(src, dest);
+            // Brought next to the pack it may replace, under a name the library does not list, and only
+            // then put in its place: a full disk must not cost the user the version they had
+            Path incoming = dest.resolveSibling(dest.getFileName() + ".part");
+            Files.deleteIfExists(incoming);
+            try {
+                FileUtils.moveFile(src, incoming.toFile());
+                Files.move(incoming, dest, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(incoming);
+            }
             return true;
         } catch (IOException e) {
             LOGGER.error("Failed to add pack to local library", e);

@@ -13,6 +13,7 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -59,9 +61,13 @@ public class DatabaseMetadataService {
                 }
                 // Go through all packs
                 packsRoot.keySet().forEach(key -> {
-                    JsonObject packMetadata = packsRoot.getAsJsonObject(key);
-                    String uuid = packMetadata.get("uuid").getAsString();
-                    cachedOfficialDatabase.put(uuid, packMetadata);
+                    // One entry that is not what is expected must not cost all the others
+                    try {
+                        JsonObject packMetadata = packsRoot.getAsJsonObject(key);
+                        cachedOfficialDatabase.put(packMetadata.get("uuid").getAsString(), packMetadata);
+                    } catch (RuntimeException e) {
+                        LOGGER.log(Level.WARNING, "Ignoring an unexpected entry of the official metadata database: " + key, e);
+                    }
                 });
             } catch (FileNotFoundException e) {
                 LOGGER.log(Level.WARNING, "Missing official metadata database file", e);
@@ -71,8 +77,8 @@ public class DatabaseMetadataService {
                 // cache was not populated, and the same fallback applies as for a missing file.
                 LOGGER.log(Level.WARNING, "Failed to read official metadata database file", e);
                 this.fetchOfficialDatabase();
-            } catch (JsonParseException|IllegalStateException e) {
-                // Graceful failure on invalid file content
+            } catch (RuntimeException e) {
+                // Graceful failure on invalid file content, whatever it holds in place of what is expected
                 LOGGER.log(Level.WARNING, "Official metadata database file is invalid", e);
                 this.fetchOfficialDatabase();
             }
@@ -357,13 +363,16 @@ public class DatabaseMetadataService {
     private void writeUnofficialDatabase(JsonObject content) throws IOException {
         // Whatever happens next, the file is read again: the content was modified in place
         cachedUnofficialDatabase = null;
-        writeDatabaseFile(unofficialDatabasePath(), content);
-        cachedUnofficialStamp = stamp(new File(unofficialDatabasePath()));
+        cachedUnofficialStamp = writeDatabaseFile(unofficialDatabasePath(), content);
         cachedUnofficialDatabase = content;
     }
 
     private static String stamp(File file) {
-        return file.getPath() + '|' + file.length() + '|' + file.lastModified();
+        return stamp(file.getPath(), file);
+    }
+
+    private static String stamp(String databasePath, File file) {
+        return databasePath + '|' + file.length() + '|' + file.lastModified();
     }
 
     /**
@@ -386,20 +395,38 @@ public class DatabaseMetadataService {
     }
 
     /**
-     * Written beside the file, then put in its place: neither a crash nor the other process ever
-     * sees half a database.
+     * Written beside the file, then put in its place: neither a crash nor another process ever sees
+     * half a database. The name is unique, since another STUdio may be writing at the same moment.
+     *
+     * @return the stamp of what was written, and not of what may have replaced it since
      */
-    private static synchronized void writeDatabaseFile(String databasePath, JsonObject json) throws IOException {
+    private static synchronized String writeDatabaseFile(String databasePath, JsonObject json) throws IOException {
         Gson gson = new GsonBuilder()
                 .setPrettyPrinting()
                 .create();
-        Path target = Paths.get(databasePath);
-        Path written = Paths.get(databasePath + ".new");
-        Files.write(written, escapeNonAscii(gson.toJson(json)).getBytes(StandardCharsets.US_ASCII));
+        Path target = Paths.get(databasePath).toAbsolutePath();
+        if (Files.exists(target)) {
+            // The file itself, when it is reached through a link: replacing the link would unshare it
+            target = target.toRealPath();
+        }
+        Path written = target.resolveSibling(target.getFileName() + "." + UUID.randomUUID() + ".new");
         try {
-            Files.move(written, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(written, target, StandardCopyOption.REPLACE_EXISTING);
+            try (FileChannel channel = FileChannel.open(written, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                ByteBuffer content = ByteBuffer.wrap(escapeNonAscii(gson.toJson(json)).getBytes(StandardCharsets.US_ASCII));
+                while (content.hasRemaining()) {
+                    channel.write(content);
+                }
+                channel.force(true);
+            }
+            String stamp = stamp(databasePath, written.toFile());
+            try {
+                Files.move(written, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(written, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return stamp;
+        } finally {
+            Files.deleteIfExists(written);
         }
     }
 
