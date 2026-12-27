@@ -34,7 +34,8 @@ Tout commit ajouté à la branche de #80 crée un autre candidat, à qualifier d
 | Tests (windows-latest) | réussi |
 | Web UI tests | réussi |
 | linux-x64 | réussi |
-| macos-arm64 | **en attente** au moment d'écrire |
+| macos-arm64 | **non exécuté**, faute de machine chez GitHub |
+| macos-x64 | réussi |
 | windows-x64 | réussi |
 
 Empreintes SHA-256 des fichiers à télécharger, telles que GitHub les donne :
@@ -46,12 +47,12 @@ Empreintes SHA-256 des fichiers à télécharger, telles que GitHub les donne :
 | `studio-windows-x64` | `755cadb995aff88c9636626c47be4f647debf308270dd0d6bad4e21fe490dd64` |
 <!-- fin -->
 
-**Archive Apple Silicon.** GitHub a refusé deux fois ce travail faute de machine libre ; il n'a alors pas démarré (« not acquired by Runner »). Le même travail a réussi sur le commit précédent, `ae14c24`, qui ne diffère du candidat que par deux lignes de `docs/FORK.md` : le code de l'application est le même. Si le tableau ne donne pas `macos-arm64` comme réussi :
+**Archive Apple Silicon.** GitHub a refusé trois fois ce travail, le 27 décembre 2026, faute de machine libre ; il n'a alors pas démarré (« not acquired by Runner »). Le même travail a réussi sur le commit précédent, `ae14c24`, qui ne diffère du candidat que par deux lignes de `docs/FORK.md` : le code de l'application est le même. Si le tableau ne donne pas `macos-arm64` comme réussi :
 
 - pour obtenir le résultat, ouvrir l'[exécution](https://github.com/antoinevalentinHA/studio/actions/runs/52082500120) et choisir *Re-run failed jobs* ;
 - en attendant, l'archive `studio-macos-arm64` de l'[exécution 52082398573](https://github.com/antoinevalentinHA/studio/actions/runs/52082398573) peut servir à l'étape 6, en notant le commit `ae14c24`. Empreinte : `12a18afd89f967c21471ea144e7639ecab2796ae9cbf4af3fb7efd8dbca43d5f`.
 
-- Localement, sur Linux, à une ligne de crédits près dans `docs/FORK.md` : 488 tests Java sans échec, dont 39 ignorés (propres à Windows, FAT32 et semblables), et 211 tests JavaScript.
+- Localement, sur Linux, à deux lignes de crédits près dans `docs/FORK.md` : 488 tests Java sans échec, dont 39 ignorés (propres à Windows, FAT32 et semblables), et 211 tests JavaScript.
 - Juste avant la correction du texte de #60 : dans un navigateur, avec le vrai driver et un volume monté à la place de la carte, un transfert refusé puis réussi, et une liste de packs abîmée puis rétablie à l'identique.
 
 **Rien n'a été essayé sur une vraie Lunii.**
