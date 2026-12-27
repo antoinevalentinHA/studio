@@ -13,9 +13,11 @@
  * against a running backend is a manual check, recorded in the pull request.
  */
 
-jest.mock('http-proxy-middleware', () => jest.fn((context, options) => ({ context, options })));
+jest.mock('http-proxy-middleware', () => ({
+    createProxyMiddleware: jest.fn((context, options) => ({ context, options }))
+}));
 
-const proxy = require('http-proxy-middleware');
+const { createProxyMiddleware: proxy } = require('http-proxy-middleware');
 const setupProxy = require('./setupProxy');
 
 function fakeProxyRequest(headers) {
@@ -37,13 +39,13 @@ describe('setupProxy', () => {
         setupProxy({ use: middleware => registered.push(middleware) });
     });
 
-    it('proxies the event bus, and nothing else, to the address the backend binds', () => {
+    it('proxies what the backend serves, and nothing else, to the address the backend binds', () => {
         expect(registered).toHaveLength(1);
-        expect(registered[0].context).toBe('/eventbus');
+        expect(registered[0].context).toEqual(['/api', '/eventbus', '/locales']);
         expect(registered[0].options.target).toBe('http://127.0.0.1:8080');
     });
 
-    it('carries the WebSocket upgrade, which the package.json proxy does not rewrite', () => {
+    it('carries the WebSocket upgrade, with its Origin rewritten', () => {
         const { options } = registered[0];
 
         expect(options.ws).toBe(true);

@@ -9,7 +9,7 @@ independent and are reported by separate CI jobs.
 mvn -Dskip.installnodeyarn=true -Dskip.yarn=true test
 ```
 
-The two `skip` properties bypass the frontend goals, which download Node 12 and run `yarn install`.
+The two `skip` properties bypass the frontend goals, which download Node 24 and the dependencies.
 They cost the Java suite no coverage — the JavaScript tests are run separately, see below — while
 saving roughly two and a half minutes per run and removing a dependency on the npm registry. Every
 Java module, `web-ui` included, is still compiled. Dropping the properties runs the full build,
