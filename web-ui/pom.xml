@@ -21,8 +21,8 @@
 
     <properties>
         <frontend-src-dir>${project.basedir}/javascript</frontend-src-dir>
-        <node.version>v12.3.1</node.version>
-        <yarn.version>v1.16.0</yarn.version>
+        <node.version>v24.24.0</node.version>
+        <yarn.version>v1.22.22</yarn.version>
         <frontend-maven-plugin.version>1.15.0</frontend-maven-plugin.version>
         <vertx.version>3.9.0</vertx.version>
         <vertx.main.verticle>studio.webui.MainVerticle</vertx.main.verticle>
@@ -170,17 +170,8 @@
                             <goal>yarn</goal>
                         </goals>
                         <configuration>
-                            <arguments>install</arguments>
-                        </configuration>
-                    </execution>
-                    <!-- npx -->
-                    <execution>
-                        <id>yarn-update-browserslist</id>
-                        <goals>
-                            <goal>yarn</goal>
-                        </goals>
-                        <configuration>
-                            <arguments>update-browserslist</arguments>
+                            <!-- What yarn.lock says, or a failure: never something newer that nobody tried -->
+                            <arguments>install --frozen-lockfile</arguments>
                         </configuration>
                     </execution>
                     <!-- build bundle -->

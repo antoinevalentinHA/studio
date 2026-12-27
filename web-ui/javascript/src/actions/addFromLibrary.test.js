@@ -55,7 +55,7 @@ function fakeChannel({ open = true } = {}) {
     };
 }
 
-const flush = () => new Promise(resolve => setImmediate(resolve));
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /** Renders whatever was handed to toast.update into something assertable. */
 function lastRenderKey() {

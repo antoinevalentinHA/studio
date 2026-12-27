@@ -37,9 +37,9 @@ jobs:
           java-version: '11'
           cache: maven
 
-      # The frontend goals are skipped on purpose: they download Node 12 and run `yarn install`,
-      # which costs ~2.5 minutes per platform, needs the npm registry, and can rewrite the tracked
-      # yarn.lock. No coverage is lost by skipping them here: the JavaScript suite has its own job
+      # The frontend goals are skipped on purpose: they download Node 24 and the dependencies,
+      # which costs time on every platform and needs the npm registry.
+      # No coverage is lost by skipping them here: the JavaScript suite has its own job
       # below, and this one still compiles every Java module, web-ui included. Packaging the real
       # bundle stays the nightly build's job.
       - name: Build and test
@@ -63,7 +63,7 @@ jobs:
 
   # The web UI owns the transfer monitoring channel, so it needs its own verdict. Linux only: the
   # code under test is platform-independent, unlike the filesystem semantics the Java job checks on
-  # both platforms. Node 12 matches the version the Maven frontend build pins, so CI and a local
+  # both platforms. Node 24 matches the version the Maven frontend build pins, so CI and a local
   # `mvn package` run the same toolchain.
   web-ui-tests:
     name: Web UI tests
@@ -76,10 +76,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node 12
+      - name: Set up Node 24
         uses: actions/setup-node@v4
         with:
-          node-version: '12'
+          node-version: '24'
           cache: yarn
           cache-dependency-path: web-ui/javascript/yarn.lock
 
