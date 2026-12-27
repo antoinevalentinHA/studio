@@ -270,6 +270,7 @@
 
   "dialogs": {
     "shared": {
+      "close": "Close",
       "yes": "Yes",
       "no": "No",
       "ok": "OK"

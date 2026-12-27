@@ -213,8 +213,8 @@ class App extends React.Component {
                                                    className="settings-dialog"
                                                    title={t('dialogs.settings.title')}
                                                    content={<div>
-                                                       <div><span>{t('dialogs.settings.announceOptOut')}</span><Switch onChange={this.onAnnounceOptOutChanged} checked={this.props.settings.announceOptOut} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
-                                                       <div><span>{t('dialogs.settings.allowEnriched')}</span><Switch onChange={this.onAllowEnrichedChanged} checked={this.props.settings.allowEnriched} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
+                                                       <div><span>{t('dialogs.settings.announceOptOut')}</span><Switch aria-label={t('dialogs.settings.announceOptOut')} onChange={this.onAnnounceOptOutChanged} checked={this.props.settings.announceOptOut} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
+                                                       <div><span>{t('dialogs.settings.allowEnriched')}</span><Switch aria-label={t('dialogs.settings.allowEnriched')} onChange={this.onAllowEnrichedChanged} checked={this.props.settings.allowEnriched} height={15} width={35} handleDiameter={20} boxShadow="0px 1px 5px rgba(0, 0, 0, 0.6)" activeBoxShadow="0px 0px 1px 10px rgba(0, 0, 0, 0.2)" uncheckedIcon={false} checkedIcon={false} /></div>
                                                    </div>}
                                                    buttons={[
                                                        { label: t('dialogs.shared.ok'), onClick: this.dismissSettingsDialog}
@@ -233,8 +233,8 @@ class App extends React.Component {
                             {this.props.evergreen.version && <span className="version"> ({this.props.evergreen.version})</span>}
                         </div>
                         <div className="controls">
-                            <button type="button" title={t('header.buttons.library')} aria-label={t('header.buttons.library')} className={`btn glyphicon glyphicon-film ${this.state.shown === 'library' && 'active'}`} onClick={this.showLibrary}/>
-                            <button type="button" title={t('header.buttons.editor')} aria-label={t('header.buttons.editor')} className={`btn glyphicon glyphicon-edit ${this.state.shown === 'editor' && 'active'}`} onClick={this.showEditor}/>
+                            <button type="button" title={t('header.buttons.library')} aria-label={t('header.buttons.library')} aria-pressed={this.state.shown === 'library'} className={`btn glyphicon glyphicon-film ${this.state.shown === 'library' && 'active'}`} onClick={this.showLibrary}/>
+                            <button type="button" title={t('header.buttons.editor')} aria-label={t('header.buttons.editor')} aria-pressed={this.state.shown === 'editor'} className={`btn glyphicon glyphicon-edit ${this.state.shown === 'editor' && 'active'}`} onClick={this.showEditor}/>
                         </div>
                     </header>
                     {this.state.shown === 'library' && <PackLibrary/>}

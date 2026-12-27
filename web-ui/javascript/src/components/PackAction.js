@@ -12,10 +12,10 @@ export const packName = pack => pack.title && pack.title !== "MISSING_PACK_TITLE
 
 // aria-disabled rather than disabled: a button that becomes unavailable while it is being used, such
 // as "move up" reaching the top, would otherwise lose the focus of the keyboard.
-const PackAction = ({icon, label, pack, unavailable, onClick}) =>
+const PackAction = ({icon, label, pack, unavailable, onClick, symbol}) =>
     <button type="button" className="pack-action" title={label} aria-label={`${label} – ${pack}`}
             aria-disabled={!!unavailable} onClick={unavailable ? undefined : onClick}>
-        <span className={`glyphicon glyphicon-${icon}`} aria-hidden="true"/>
+        <span className={icon && `glyphicon glyphicon-${icon}`} aria-hidden="true">{symbol}</span>
     </button>;
 
 export default PackAction;

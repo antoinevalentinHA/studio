@@ -9,6 +9,13 @@ import Backend from 'i18next-xhr-backend';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
+import {displayedLanguage} from './utils/language';
+
+// What is displayed, for screen readers to pronounce it: the page was served as English
+i18n.on('languageChanged', language => {
+    document.documentElement.lang = displayedLanguage(language);
+});
+
 i18n
     // load translation using xhr -> /locales/<lang>/<ns>.json
     .use(Backend)

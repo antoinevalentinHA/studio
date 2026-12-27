@@ -6,6 +6,7 @@
 
 import React from 'react';
 import PropTypes from "prop-types";
+import {withTranslation} from "react-i18next";
 
 import './Modal.css';
 
@@ -61,7 +62,7 @@ class Modal extends React.Component {
                 <div className="modal-dialog modal-dialog-centered" role="document">
                     <div className="modal-content">
                         <div className="modal-header">
-                            <button type="button" className="close" aria-label="Close" onClick={this.props.onClose}>
+                            <button type="button" className="close" aria-label={this.props.t('dialogs.shared.close')} onClick={this.props.onClose}>
                                 <span aria-hidden="true">&times;</span>
                             </button>
                             <h4 className="modal-title" id={`modal-${this.props.id}-title`}>{this.props.title}</h4>
@@ -88,4 +89,4 @@ Modal.propTypes = {
     className: PropTypes.string
 };
 
-export default Modal;
+export default withTranslation()(Modal);
