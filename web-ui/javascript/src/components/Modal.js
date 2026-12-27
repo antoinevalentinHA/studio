@@ -11,6 +11,9 @@ import {withTranslation} from "react-i18next";
 import './Modal.css';
 
 
+/** The open dialogs, the last one on top. News may arrive while another dialog is open. */
+const open = [];
+
 class Modal extends React.Component {
 
     dialog = React.createRef();
@@ -23,18 +26,24 @@ class Modal extends React.Component {
         // On the document, not on the dialog: the focus leaves it when the button that has it goes
         // away, as in a list whose items are dealt with one by one
         document.addEventListener('keydown', this.onKeyDown);
+        open.push(this);
     }
 
     componentWillUnmount() {
         document.removeEventListener('keydown', this.onKeyDown);
+        open.splice(open.indexOf(this), 1);
         if (this.openedFrom && document.contains(this.openedFrom)) {
             this.openedFrom.focus();
         }
     }
 
     onKeyDown = event => {
+        if (open[open.length - 1] !== this) {
+            return;
+        }
         if (event.key === 'Escape') {
-            event.stopPropagation();
+            // Not to the dialog below either, which is the one on top as soon as this one closes
+            event.stopImmediatePropagation();
             this.props.onClose(event);
         } else if (event.key === 'Tab') {
             // The page behind is still there, and must not be reached
