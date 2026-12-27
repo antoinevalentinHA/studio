@@ -76,14 +76,15 @@ history.
 Actively worked on, and **not finished**. What is described above is implemented and tested in the
 conditions documented in `TESTING.md`. What is still open, and known to be:
 
-- an upload that fails part-way leaves an orphan `.content` folder that nothing cleans up;
-- that orphan then makes every later upload of the same pack **refuse**, which is deliberate and
-  explained in the error — but STUdio still offers no supported way to resolve the state it leaves;
 - `deletePack` removes the index entry before the content, so a failed removal leaves the content
-  behind, de-indexed;
-- the driver can list `.content` folders the index does not reference, but nothing calls it: a
-  device is not examined for partial states when it is plugged in, and the web UI never shows them.
-  Nothing acts on them either — the listing is read-only by design.
+  behind, de-indexed. The check of the device finds it;
+- the check of the device, and moving what it finds onto the computer, have not been exercised on a
+  real device yet.
+
+When a device is plugged in, STUdio compares its index with its content. Folders that belong to no
+pack, a stray `.pi.new` and packs without content are shown, and can be dealt with one by one. A
+leftover is never deleted: it is copied to `.studio/recovered` in your home folder, the copy is
+compared with the original, and only then is the original removed from the card.
 
 Use the operational protocol in `FIELD-VALIDATION.md` if you are writing to a real device.
 

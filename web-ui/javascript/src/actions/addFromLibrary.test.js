@@ -100,6 +100,7 @@ beforeEach(() => {
     deviceService.addFromLibrary.mockReset();
     deviceService.fetchDeviceInfos.mockResolvedValue({ plugged: true, driver: 'fs' });
     deviceService.fetchDevicePacks.mockResolvedValue([]);
+    deviceService.fetchTransferState.mockResolvedValue({ done: false });
 });
 
 describe('actionAddFromLibrary', () => {
@@ -110,6 +111,45 @@ describe('actionAddFromLibrary', () => {
         await runAddFromLibrary(fakeChannel({ open: true }));
 
         expect(lastRenderKey()).toBe('toasts.device.addingFailed');
+    });
+
+    it('shows the reason the backend gives for a transfer that failed', async () => {
+        const channel = fakeChannel({ open: true });
+        deviceService.addFromLibrary.mockResolvedValue({ transferId: 'tid' });
+
+        await runAddFromLibrary(channel);
+        channel.emit('storyteller.transfer.tid.done', { success: false, reason: 'Not enough free space on the device' });
+
+        expect(lastRenderKey()).toBe('toasts.device.addingFailed');
+        expect(lastRenderProps().error.message).toBe('Not enough free space on the device');
+        expect(lastRenderProps().showDetails).toBe(true);
+    });
+
+    it('a transfer that was over before the page subscribed is still concluded, and frees the device', async () => {
+        deviceService.fetchTransferState.mockResolvedValue({ done: true, success: false, reason: 'refused at once' });
+        deviceService.addFromLibrary.mockResolvedValue({ transferId: 'tid' });
+
+        const channel = fakeChannel({ open: true });
+        await runAddFromLibrary(channel);
+        expect(lastRenderKey()).toBe('toasts.device.addingFailed');
+        expect(lastRenderProps().error.message).toBe('refused at once');
+        expect(channel.addressCount()).toBe(0);
+
+        // The next transfer is not refused as busy
+        await runAddFromLibrary(fakeChannel({ open: true }));
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(deviceService.addFromLibrary).toHaveBeenCalledTimes(2);
+    });
+
+    it('an outcome received both ways is reported once', async () => {
+        deviceService.fetchTransferState.mockResolvedValue({ done: true, success: true });
+        deviceService.addFromLibrary.mockResolvedValue({ transferId: 'tid' });
+        const channel = fakeChannel({ open: true });
+
+        await runAddFromLibrary(channel);
+
+        expect(toast.update.mock.calls.filter(call => call[1].render === 'toasts.device.added')).toHaveLength(1);
+        expect(() => channel.emit('storyteller.transfer.tid.done', { success: true })).toThrow();
     });
 
     it('E6b: a transfer the backend reports as unsuccessful is reported as a failure', async () => {
