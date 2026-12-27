@@ -4,6 +4,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+// Before any other style, which all assume it. Bundled: the page must work without a network
+import 'bootstrap/dist/css/bootstrap.min.css';
+
 import React, {Suspense} from 'react';
 import ReactDOM from 'react-dom';
 import { Provider } from 'react-redux';
