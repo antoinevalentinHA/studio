@@ -12,10 +12,25 @@ const EditableText = ({value, onChange, engine}) => {
 
     const [beingEdited, setBeingEdited] = React.useState(false);
 
+    const [wasEdited, setWasEdited] = React.useState(false);
+
     const onClick = (e) => setBeingEdited(true);
+    // When the key is released: the release would otherwise reach the field, and close it
+    const onTextKeyUp = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            setBeingEdited(true);
+        }
+    };
+    const onTextKeyDown = (e) => {
+        if (e.key === ' ') {
+            // A space would scroll the page
+            e.preventDefault();
+        }
+    };
     const onKeyUp = (e) => {
         if (e.key === 'Enter' || e.key === 'Escape') {
             engine.getModel().setLocked(false);
+            setWasEdited(true);
             setBeingEdited(false);
         }
     };
@@ -24,6 +39,7 @@ const EditableText = ({value, onChange, engine}) => {
         engine.getModel().setLocked(true);
     };
     const onBlur = (e) => {
+        setWasEdited(false);
         engine.getModel().setLocked(false);
         setBeingEdited(false);
     };
@@ -41,6 +57,13 @@ const EditableText = ({value, onChange, engine}) => {
                  onBlur={onBlur} />
         : <span title={t('editor.diagram.editText')}
                 className={'editable-text'}
+                role="button"
+                tabIndex={0}
+                // Only when it was closed from the keyboard, which would be nowhere otherwise
+                ref={element => { if (element && wasEdited) { element.focus(); } }}
+                onBlur={() => setWasEdited(false)}
+                onKeyDown={onTextKeyDown}
+                onKeyUp={onTextKeyUp}
                 onClick={onClick}>
             {value}
         </span>;

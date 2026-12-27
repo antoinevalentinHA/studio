@@ -33,6 +33,7 @@ import {
 } from "../../actions";
 
 import './PackEditor.css';
+import {asButton} from "./widgets/composites/asButton";
 
 
 class PackEditor extends React.Component {
@@ -239,11 +240,11 @@ class PackEditor extends React.Component {
                 <div className="controls">
                     {/* eslint-disable-next-line */}
                     <a id="download" style={{visibility: 'hidden', position: 'absolute'}} />
-                    <span title={t('editor.actions.save')} className="btn btn-default glyphicon glyphicon-floppy-disk" onClick={this.savePackToLibrary}/>
+                    <span {...asButton(t('editor.actions.save'))} className="btn btn-default glyphicon glyphicon-floppy-disk" onClick={this.savePackToLibrary}/>
                     <input type="file" id="upload" style={{visibility: 'hidden', position: 'absolute'}} onChange={this.packImportFileSelected} />
-                    <span title={t('editor.actions.import')} className="btn btn-default glyphicon glyphicon-import" onClick={this.showImportFileSelector}/>
-                    <span title={t('editor.actions.export')} className="btn btn-default glyphicon glyphicon-export" onClick={this.exportPack}/>
-                    <span title={t('editor.actions.clear')} className="btn btn-default glyphicon glyphicon-trash" onClick={this.showClearConfirmDialog}/>
+                    <span {...asButton(t('editor.actions.import'))} className="btn btn-default glyphicon glyphicon-import" onClick={this.showImportFileSelector}/>
+                    <span {...asButton(t('editor.actions.export'))} className="btn btn-default glyphicon glyphicon-export" onClick={this.exportPack}/>
+                    <span {...asButton(t('editor.actions.clear'))} className="btn btn-default glyphicon glyphicon-trash" onClick={this.showClearConfirmDialog}/>
                 </div>
 
                 <PackDiagramWidget diagramEngine={this.state.engine}/>

@@ -81,6 +81,7 @@
       "thumb": "Thumbnail:"
     },
     "tray": {
+      "add": "Drag onto the diagram, or click to add",
       "title": "Drag to add",
       "cover": "Cover Node",
       "menu": "Menu Node",
@@ -98,6 +99,11 @@
       "verify": "Verify diagram"
     },
     "diagram": {
+      "port": {
+        "in": "input",
+        "out": "output",
+        "linked": "linked to"
+      },
       "editText": "Click to edit",
       "stage": {
         "controls": {
@@ -159,6 +165,13 @@
   },
 
   "viewer": {
+    "controls": {
+      "previous": "Wheel to the left",
+      "next": "Wheel to the right",
+      "home": "Home button",
+      "pause": "Pause button",
+      "ok": "OK button"
+    },
     "close": "Close preview",
     "options": {
       "translucent": "Preview transparency",
@@ -253,6 +266,13 @@
       "imageAssetWrongType": "Supported image asset formats are: BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Image must be 320x240 pixels.",
       "audioAssetWrongType": "Supported audio asset formats are: WAV, MP3, OGG.",
+      "link": {
+        "waiting": "Now choose the other end of the link. Choose the same port again to give up.",
+        "unlinked": "The link is removed. Now choose its new end, or the same port again to leave it out.",
+        "linked": "The two nodes are linked.",
+        "cancelled": "No link was added.",
+        "refused": "These two ports cannot be linked."
+      },
       "missingEntryPoint": "The pack has no entry point. Add a Cover node.",
       "tooManyEntryPoints": "A story pack can only have one entry point.",
       "cannotCloneCoverNode": "The cover node cannot be duplicated.",
