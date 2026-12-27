@@ -169,7 +169,7 @@ export const actionAddFromLibrary = (uuid, path, format, driver, context, t) => 
                             };
 
                             const onProgress = progress => toast.update(toastId, {progress, autoClose: false});
-                            const onDone = ({success, reason}) => {
+                            const onDone = ({success, reason, lost}) => {
                                 // Released first: the refresh needs the device
                                 releaseOnce();
                                 if (success) {
@@ -177,7 +177,7 @@ export const actionAddFromLibrary = (uuid, path, format, driver, context, t) => 
                                     // Refresh metadata and packs list
                                     dispatch(actionRefreshDevice(t));
                                 } else {
-                                    const error = reason ? new Error(reason) : undefined;
+                                    const error = reason || lost ? new Error(reason || t('toasts.shared.transferLost')) : undefined;
                                     toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.device.addingFailed')}</>} error={error} showDetails={error && true} />, autoClose: false });
                                 }
                             };
@@ -293,7 +293,7 @@ export const actionAddToLibrary = (uuid, driver, context, t) => {
                         };
 
                         const onProgress = progress => toast.update(toastId, {progress, autoClose: false});
-                        const onDone = ({success, reason}) => {
+                        const onDone = ({success, reason, lost}) => {
                             // Released first: the refresh needs the device
                             releaseOnce();
                             if (success) {
@@ -301,7 +301,7 @@ export const actionAddToLibrary = (uuid, driver, context, t) => {
                                 // Refresh metadata and packs list
                                 dispatch(actionRefreshLibrary(t));
                             } else {
-                                const error = reason ? new Error(reason) : undefined;
+                                const error = reason || lost ? new Error(reason || t('toasts.shared.transferLost')) : undefined;
                                 toast.update(toastId, {progress: null, type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.addingFailed')}</>} error={error} showDetails={error && true} />, autoClose: false });
                             }
                         };

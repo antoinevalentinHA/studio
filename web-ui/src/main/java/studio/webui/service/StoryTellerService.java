@@ -27,6 +27,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -63,7 +66,7 @@ public class StoryTellerService implements IStoryTellerService {
                 if (device == null) {
                     LOGGER.error("Device 1.x plugged but got null device");
                     // Send 'failure' event on bus
-                    eventBus.send("storyteller.failure", null);
+                    eventBus.publish("storyteller.failure", null);
                 } else {
                     LOGGER.info("Device 1.x plugged");
                     StoryTellerService.this.device = device;
@@ -72,7 +75,7 @@ public class StoryTellerService implements IStoryTellerService {
                                 if (e != null) {
                                     LOGGER.error("Failed to plug device 1.x", e);
                                     // Send 'failure' event on bus
-                                    eventBus.send("storyteller.failure", null);
+                                    eventBus.publish("storyteller.failure", null);
                                 } else {
                                     JsonObject eventData = new JsonObject()
                                             .put("uuid", infos.getUuid().toString())
@@ -86,7 +89,7 @@ public class StoryTellerService implements IStoryTellerService {
                                             .put("error", infos.isInError())
                                             .put("driver", "raw");
                                     // Send 'plugged' event on bus
-                                    eventBus.send("storyteller.plugged", eventData);
+                                    eventBus.publish("storyteller.plugged", eventData);
                                 }
                                 return null;
                             })
@@ -99,7 +102,7 @@ public class StoryTellerService implements IStoryTellerService {
                 LOGGER.info("Device 1.x unplugged");
                 StoryTellerService.this.device = null;
                 // Send 'unplugged' event on bus
-                eventBus.send("storyteller.unplugged", null);
+                eventBus.publish("storyteller.unplugged", null);
             }
         });
 
@@ -110,7 +113,7 @@ public class StoryTellerService implements IStoryTellerService {
                 if (device == null) {
                     LOGGER.error("Device 2.x plugged but got null device");
                     // Send 'failure' event on bus
-                    eventBus.send("storyteller.failure", null);
+                    eventBus.publish("storyteller.failure", null);
                 } else {
                     LOGGER.info("Device 2.x plugged");
                     StoryTellerService.this.fsDevice = device;
@@ -119,7 +122,7 @@ public class StoryTellerService implements IStoryTellerService {
                                 if (e != null) {
                                     LOGGER.error("Failed to plug device 2.x", e);
                                     // Send 'failure' event on bus
-                                    eventBus.send("storyteller.failure", null);
+                                    eventBus.publish("storyteller.failure", null);
                                 } else {
                                     JsonObject eventData = new JsonObject()
                                             .put("uuid", Hex.encodeHexString(infos.getUuid()))
@@ -133,7 +136,7 @@ public class StoryTellerService implements IStoryTellerService {
                                             .put("error", false)
                                             .put("driver", "fs");
                                     // Send 'plugged' event on bus
-                                    eventBus.send("storyteller.plugged", eventData);
+                                    eventBus.publish("storyteller.plugged", eventData);
                                 }
                                 return null;
                             })
@@ -146,7 +149,7 @@ public class StoryTellerService implements IStoryTellerService {
                 LOGGER.info("Device 2.x unplugged");
                 StoryTellerService.this.fsDevice = null;
                 // Send 'unplugged' event on bus
-                eventBus.send("storyteller.unplugged", null);
+                eventBus.publish("storyteller.unplugged", null);
             }
         });
     }
@@ -328,20 +331,29 @@ public class StoryTellerService implements IStoryTellerService {
             return CompletableFuture.failedFuture(new StoryTellerException("The pack is already in the library: " + uuid));
         }
         try {
-            // Open destination file
-            FileOutputStream fos = new FileOutputStream(destFile);
+            // Written under a name the library ignores, until it is complete: interrupted by a crash, it
+            // would otherwise look like the pack, and the original could be removed from the device
+            Path partial = Paths.get(destFile.getPath() + ".part");
+            FileOutputStream fos = new FileOutputStream(partial.toFile());
             driver.downloadPack(uuid, fos, transfers.listener(transferId)).whenComplete((status,t) -> {
-                // Close destination file in all cases
-                try {
-                    fos.close();
+                Throwable failure = t;
+                try (FileOutputStream complete = fos) {
+                    complete.getFD().sync();
                 } catch (IOException e) {
                     LOGGER.error("Failed to close destination file.", e);
+                    failure = failure == null ? e : failure;
                 }
-                // Ours, incomplete, and in the way of the next attempt
-                if (t != null && !destFile.delete()) {
-                    LOGGER.warn("Failed to remove the incomplete file " + destFile);
+                try {
+                    if (failure == null) {
+                        Files.move(partial, destFile.toPath());
+                    } else {
+                        Files.deleteIfExists(partial);
+                    }
+                } catch (IOException e) {
+                    LOGGER.error("Failed to install or remove " + partial, e);
+                    failure = failure == null ? e : failure;
                 }
-                transfers.done(transferId, t);
+                transfers.done(transferId, failure);
             });
         } catch (Exception e) {
             transfers.done(transferId, e);
