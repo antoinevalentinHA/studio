@@ -31,6 +31,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -63,6 +64,8 @@ public class LibraryService {
     private static final int UUID_LENGTH = 36;
 
     private final Logger LOGGER = LoggerFactory.getLogger(LibraryService.class);
+    private static final int REPLACE_ATTEMPTS = 5;
+    private static final long REPLACE_RETRY_MS = 200;
 
     private final DatabaseMetadataService databaseMetadataService;
 
@@ -709,7 +712,7 @@ public class LibraryService {
             Files.deleteIfExists(incoming);
             try {
                 FileUtils.moveFile(src, incoming.toFile());
-                Files.move(incoming, dest, StandardCopyOption.REPLACE_EXISTING);
+                putInPlace(incoming, dest);
             } finally {
                 Files.deleteIfExists(incoming);
             }
@@ -794,6 +797,36 @@ public class LibraryService {
                 LOGGER.error("Failed to bring back a pack, which is still in " + former, e);
             }
         }
+    }
+
+    /**
+     * In one step. Without {@code ATOMIC_MOVE}, Java deletes the pack that is there and only then renames
+     * the new one, so that a refusal in between would cost both. On Windows, a program that has either
+     * file open is enough for a refusal, such as an antivirus: they let go within moments.
+     */
+    private void putInPlace(Path incoming, Path dest) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                replace(incoming, dest);
+                return;
+            } catch (FileSystemException refused) {
+                if (attempt == REPLACE_ATTEMPTS) {
+                    throw refused;
+                }
+                LOGGER.debug("The library refuses the new pack, trying again: " + refused.getMessage());
+                try {
+                    Thread.sleep(REPLACE_RETRY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw refused;
+                }
+            }
+        }
+    }
+
+    /** Package-private: a test makes it fail. */
+    void replace(Path incoming, Path dest) throws IOException {
+        Files.move(incoming, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     public boolean deletePack(String packPath) {
