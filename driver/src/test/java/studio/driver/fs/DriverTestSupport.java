@@ -106,7 +106,7 @@ final class DriverTestSupport {
         setField(target.getClass(), target, name, value);
     }
 
-    private static void setDriverField(FsStoryTellerAsyncDriver driver, String name, Object value) {
+    static void setDriverField(FsStoryTellerAsyncDriver driver, String name, Object value) {
         setField(FsStoryTellerAsyncDriver.class, driver, name, value);
     }
 

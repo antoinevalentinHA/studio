@@ -630,7 +630,8 @@ public class FsStoryTellerAsyncDriver {
      * @return how many packs are listed again
      */
     public CompletableFuture<Integer> restoreIndex(Path destination) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        // The partition is enough: a device can be detected by it, without USB
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
@@ -656,7 +657,8 @@ public class FsStoryTellerAsyncDriver {
 
     /** Lists again, after the others, a leftover the check has recognised as a pack this device had. */
     public CompletableFuture<Boolean> putBack(String name) {
-        if (this.device == null || this.partitionMountPoint == null) {
+        // The partition is enough: a device can be detected by it, without USB
+        if (this.partitionMountPoint == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
