@@ -47,8 +47,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * having, and neither covers the other's gap.
  *
  * <p>The cost of testing the real verticle is that it binds {@link MainVerticle#LISTEN_PORT}, which
- * is fixed. There is no way to point it elsewhere, by design: the address is not configurable, and
- * a test-only seam to vary it would be the same override under another name. So when that port is
+ * the default. The address is not configurable; the port is, since {@code studio.port}, and the case
+ * about that setting moves it. The others test the application as it ships, so when that port is
  * already taken — a developer running STUdio while the suite runs, most likely — these cases skip
  * rather than fail. On a CI runner the port is free and they run. {@code HttpServerBindingTest}
  * covers the address unconditionally, which is why it stays.
@@ -69,7 +69,7 @@ class ServerBindingTest {
 
     /** Every system property these tests write, saved and restored around each one. */
     private static final List<String> TOUCHED_PROPERTIES = List.of(
-            "studio.open", "env", "studio.library", "studio.tmpdir",
+            "studio.open", "studio.port", "env", "studio.library", "studio.tmpdir",
             "studio.db.official", "studio.db.unofficial");
 
     private final Map<String, String> savedProperties = new HashMap<>();
@@ -146,9 +146,58 @@ class ServerBindingTest {
                 "the application should not be reachable on " + externalAddress);
     }
 
+    @Test
+    @DisplayName("a second instance fails to start instead of running without a server")
+    void secondInstanceDoesNotStart() throws Exception {
+        deployMainVerticle();
+
+        // Red before the change: the bind failure was ignored and the deployment succeeded.
+        Throwable refusal = deploy();
+        assertTrue(refusal != null && refusal.getMessage().contains("already running"),
+                "the second instance should say why it does not start, got: " + refusal);
+        assertTrue(connectsOnce(MainVerticle.listenHost(), MainVerticle.LISTEN_PORT),
+                "the first instance should be unaffected");
+    }
+
+    @Test
+    @DisplayName("a port held by something else is named in the failure")
+    void portHeldBySomethingElse() throws Exception {
+        try (ServerSocket other = new ServerSocket()) {
+            other.bind(new InetSocketAddress(MainVerticle.listenHost(), MainVerticle.LISTEN_PORT));
+
+            Throwable refusal = deploy();
+            assertTrue(refusal != null && refusal.getMessage().contains("Port " + MainVerticle.LISTEN_PORT),
+                    "the failure should name the port, got: " + refusal);
+        }
+    }
+
+    @Test
+    @DisplayName("studio.port moves the application to another port of the same loopback")
+    void configuredPortIsUsed() throws Exception {
+        int port;
+        try (ServerSocket free = new ServerSocket(0)) {
+            port = free.getLocalPort();
+        }
+        System.setProperty("studio.port", Integer.toString(port));
+
+        deployMainVerticle();
+
+        assertTrue(connectsOnce(MainVerticle.listenHost(), port), "the application should answer on " + port);
+        assertFalse(connectsOnce(MainVerticle.listenHost(), MainVerticle.LISTEN_PORT),
+                "and no longer on the default port");
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private void deployMainVerticle() throws InterruptedException {
+        Throwable failure = deploy();
+        if (failure != null) {
+            fail("deploying MainVerticle failed", failure);
+        }
+    }
+
+    /** Deploys the application, and returns what prevented it from starting or null. */
+    private Throwable deploy() throws InterruptedException {
         CountDownLatch deployed = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         vertx.deployVerticle(new MainVerticle(), ar -> {
@@ -158,9 +207,7 @@ class ServerBindingTest {
             deployed.countDown();
         });
         assertTrue(deployed.await(60, TimeUnit.SECONDS), "deploying MainVerticle timed out");
-        if (failure.get() != null) {
-            fail("deploying MainVerticle failed", failure.get());
-        }
+        return failure.get();
     }
 
     private static boolean isFree(int port) {
