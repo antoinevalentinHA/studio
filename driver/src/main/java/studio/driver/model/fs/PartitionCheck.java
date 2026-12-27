@@ -18,11 +18,18 @@ public class PartitionCheck {
         private final String name;
         private final long sizeInBytes;
         private final boolean index;
+        private final UUID uuid;
 
-        public Leftover(String name, long sizeInBytes, boolean index) {
+        public Leftover(String name, long sizeInBytes, boolean index, UUID uuid) {
+            this.uuid = uuid;
             this.name = name;
             this.sizeInBytes = sizeInBytes;
             this.index = index;
+        }
+
+        /** The pack it is, when a former list of this device says so and nothing seems to be missing. */
+        public UUID getUuid() {
+            return uuid;
         }
 
         /** The name it is designated by. A folder is directly under {@code .content}. */
@@ -71,21 +78,23 @@ public class PartitionCheck {
     }
 
     private final IndexProblem indexProblem;
+    private final List<UUID> restorable;
     private final List<Leftover> leftovers;
     private final List<UUID> missingContent;
     private final List<Incomplete> incomplete;
 
     public PartitionCheck(List<Leftover> leftovers, List<UUID> missingContent, List<Incomplete> incomplete) {
-        this(null, leftovers, missingContent, incomplete);
+        this(null, List.of(), leftovers, missingContent, incomplete);
     }
 
     /** Nothing can be compared with an index that is itself in doubt. */
-    public PartitionCheck(IndexProblem indexProblem) {
-        this(indexProblem, List.of(), List.of(), List.of());
+    public PartitionCheck(IndexProblem indexProblem, List<UUID> restorable) {
+        this(indexProblem, restorable, List.of(), List.of(), List.of());
     }
 
-    private PartitionCheck(IndexProblem indexProblem, List<Leftover> leftovers, List<UUID> missingContent, List<Incomplete> incomplete) {
+    private PartitionCheck(IndexProblem indexProblem, List<UUID> restorable, List<Leftover> leftovers, List<UUID> missingContent, List<Incomplete> incomplete) {
         this.indexProblem = indexProblem;
+        this.restorable = restorable;
         this.leftovers = leftovers;
         this.missingContent = missingContent;
         this.incomplete = incomplete;
@@ -94,6 +103,11 @@ public class PartitionCheck {
     /** {@code null} when the index can be relied on. */
     public IndexProblem getIndexProblem() {
         return indexProblem;
+    }
+
+    /** With a problem of index: the packs a former list names, and which are on the card. */
+    public List<UUID> getRestorable() {
+        return restorable;
     }
 
     public List<Incomplete> getIncomplete() {

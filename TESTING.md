@@ -114,7 +114,8 @@ counts.
 | `.pi.new` ownership, exclusive creation, cleanup | `PackIndexTemporaryFileTest` | **specifications** |
 | Index installed by an atomic move, synchronised first, no fallback | `PackIndexInstallationTest` | **specifications** |
 | The driver delegates the index write to an injectable writer | `PackIndexWriterSeamTest` | structural only; asserts no integrity property |
-| The index is copied to the computer before being replaced: one folder per device, last 50 copies, never in the way of the write | `PackIndexBackupTest` | — |
+| The index is copied to the computer before being replaced, and after: one folder per device, last 50 copies and the last of each day, never in the way of the write | `PackIndexBackupTest` | **specifications** |
+| A damaged index gets its last known list back, and a pack dropped from it can be listed again | `IndexRestorationTest` | **specifications**, on an ordinary folder — that the device then plays these packs is for a real one to show |
 | Directory streams released when a pack copy is interrupted | `FilesWalkResourceLeakTest` | opt-in FAT32 — the leak exists everywhere but is only observable there |
 | Windows DOS attributes, `ATOMIC_MOVE` | `WindowsFileSemanticsCharacterizationTest` | Windows only, skipped elsewhere |
 | Same, on FAT32 | `Fat32AtomicMoveCharacterizationTest` | opt-in, see below |

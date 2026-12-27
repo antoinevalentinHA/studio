@@ -197,6 +197,10 @@
     },
     "device": {
       "setAside": "Déplacé sur cet ordinateur : {{path}}",
+      "indexRestored": "La liste des packs est rétablie : {{count}} pack(s). Éjectez l'appareil avant de le débrancher, puis essayez chacun d'eux.",
+      "indexRestoredFailed": "La liste des packs n'a pas pu être rétablie.",
+      "putBack": "Le pack est de nouveau dans la liste, après les autres. Éjectez l'appareil avant de le débrancher, puis essayez-le.",
+      "putBackFailed": "Le pack n'a pas pu être remis dans la liste.",
       "setAsideFailed": "Échec du déplacement de ces données. L'original n'est supprimé qu'une fois copié et vérifié.",
       "monitoring": {
         "plugged": "Fabrique à histoires branchée.",
@@ -330,6 +334,10 @@
         "EMPTY": "L'appareil contient des données, mais sa liste de packs est vide.",
         "advice": "N'ajoutez et ne supprimez rien pour l'instant : les packs sont sans doute toujours sur l'appareil, et STUdio ne peut pas les distinguer des restes d'un transfert interrompu. Si cet appareil n'a vraiment aucun pack, ajoutez-en un pour continuer."
       },
+      "restorable": "STUdio avait gardé la liste des packs de cet appareil. L'un d'eux est toujours là et peut y être remis :",
+      "restorable_plural": "STUdio avait gardé la liste des packs de cet appareil. {{count}} d'entre eux sont toujours là et peuvent y être remis :",
+      "restoreIndex": "Rétablir la liste des packs",
+      "putBack": "Remettre dans la liste",
       "incomplete": "Ces packs sont sur l'appareil, mais certains de leurs fichiers sont absents ou endommagés, le plus souvent après un transfert interrompu. Déplacez ce qu'il en reste sur cet ordinateur, puis ajoutez de nouveau le pack depuis la bibliothèque.",
       "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie. Assurez-vous qu'aucun autre outil n'est en train d'ajouter un pack à l'appareil.",
       "folder": "Dossier",

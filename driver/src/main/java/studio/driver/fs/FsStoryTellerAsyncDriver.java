@@ -50,6 +50,7 @@ public class FsStoryTellerAsyncDriver {
     private static final String CONTENT_FOLDER = ".content";
     private static final String NODE_INDEX_FILENAME = "ni";
     private static final String NIGHT_MODE_FILENAME = "nm";
+    private static final String BOOT_FILENAME = "bt";
     /** Without one of these, a folder is not a pack: a copy that was cut short, for instance. */
     private static final List<String> REQUIRED_FILENAMES = List.of(NODE_INDEX_FILENAME, "li", "ri", "si");
     /** The version, at offset 2, and the offsets the rest of the file is read with. */
@@ -69,6 +70,7 @@ public class FsStoryTellerAsyncDriver {
 
     private final DevicePartitionLocator partitionLocator;
     private final PackIndexWriter packIndexWriter;
+    private final PackIndexBackups packIndexBackups;
 
     /**
      * The card an operation started on.
@@ -123,11 +125,15 @@ public class FsStoryTellerAsyncDriver {
     }
 
     FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator) {
-        this(partitionLocator, new BackedUpPackIndexWriter(new TemporaryFilePackIndexWriter(),
-                Paths.get(System.getProperty("user.home"), ".studio", "backup", "index")));
+        this(partitionLocator, PackIndexBackups.atDefaultLocation());
     }
 
-    FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator, PackIndexWriter packIndexWriter) {
+    private FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator, PackIndexBackups packIndexBackups) {
+        this(partitionLocator, new BackedUpPackIndexWriter(new TemporaryFilePackIndexWriter(), packIndexBackups), packIndexBackups);
+    }
+
+    FsStoryTellerAsyncDriver(DevicePartitionLocator partitionLocator, PackIndexWriter packIndexWriter, PackIndexBackups packIndexBackups) {
+        this.packIndexBackups = packIndexBackups;
         this.partitionLocator = partitionLocator;
         this.packIndexWriter = packIndexWriter;
         // Initialize libusb, handle and propagate hotplug events
@@ -534,19 +540,21 @@ public class FsStoryTellerAsyncDriver {
             PartitionCheck.IndexProblem problem = indexProblem(root);
             if (problem != null) {
                 LOGGER.warning("The pack index of the device cannot be trusted: " + problem);
-                return new PartitionCheck(problem);
+                return new PartitionCheck(problem, restorableList(root));
             }
             List<UUID> packUUIDs = readPackIndexNow(root.toString());
             List<PartitionCheck.Leftover> leftovers = new ArrayList<>();
+            Map<String, UUID> formerPacks = formerPacks(root);
             for (String name : unreferencedFolders(root, packUUIDs)) {
                 Path folder = root.resolve(CONTENT_FOLDER).resolve(name);
                 if (!isInProgress(folder)) {
-                    leftovers.add(new PartitionCheck.Leftover(name, org.apache.commons.io.FileUtils.sizeOfDirectory(folder.toFile()), false));
+                    leftovers.add(new PartitionCheck.Leftover(name, org.apache.commons.io.FileUtils.sizeOfDirectory(folder.toFile()), false,
+                            isWhole(folder) ? formerPacks.get(name.toUpperCase(Locale.ROOT)) : null));
                 }
             }
             Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
             if (Files.isRegularFile(temporaryIndex)) {
-                leftovers.add(new PartitionCheck.Leftover(TEMPORARY_INDEX_FILENAME, temporaryIndex.toFile().length(), true));
+                leftovers.add(new PartitionCheck.Leftover(TEMPORARY_INDEX_FILENAME, temporaryIndex.toFile().length(), true, null));
             }
             List<UUID> missing = new ArrayList<>();
             List<PartitionCheck.Incomplete> incomplete = new ArrayList<>();
@@ -571,6 +579,100 @@ public class FsStoryTellerAsyncDriver {
     private static boolean isComplete(Path folder) {
         return REQUIRED_FILENAMES.stream().allMatch(name -> Files.isRegularFile(folder.resolve(name)))
                 && folder.resolve(NODE_INDEX_FILENAME).toFile().length() >= NODE_INDEX_HEADER_SIZE;
+    }
+
+    /**
+     * Whether a folder can be listed again as a pack. The boot file is generated last, so a folder
+     * without it is a transfer that did not finish; one with it can still lack files a removal took.
+     */
+    private static boolean isWhole(Path folder) {
+        return isComplete(folder) && Files.isRegularFile(folder.resolve(BOOT_FILENAME));
+    }
+
+    /** The UUID each folder name stood for in the lists this device has had. */
+    private Map<String, UUID> formerPacks(Path root) {
+        Map<String, UUID> packs = new HashMap<>();
+        for (List<UUID> list : packIndexBackups.usableLists(root.resolve(PACK_INDEX_FILENAME))) {
+            list.forEach(uuid -> packs.putIfAbsent(computePackFolderName(uuid.toString()), uuid));
+        }
+        return packs;
+    }
+
+    /**
+     * The latest list known for this device, without the packs it no longer holds.
+     *
+     * <p>That is the temporary index when an interrupted write left a complete one, and otherwise the
+     * latest copy kept on this computer.
+     */
+    private List<UUID> restorableList(Path root) {
+        List<List<UUID>> known = new ArrayList<>();
+        try {
+            known.add(PackIndexBackups.usableList(root.resolve(TEMPORARY_INDEX_FILENAME)));
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Failed to read the temporary index", e);
+        }
+        known.addAll(packIndexBackups.usableLists(root.resolve(PACK_INDEX_FILENAME)));
+        return known.stream()
+                .map(list -> list.stream().distinct()
+                        .filter(uuid -> isWhole(root.resolve(CONTENT_FOLDER).resolve(computePackFolderName(uuid.toString()))))
+                        .collect(Collectors.toList()))
+                .filter(list -> !list.isEmpty())
+                .findFirst().orElse(List.of());
+    }
+
+    /**
+     * Gives a device whose index is damaged the list its last check proposed.
+     *
+     * <p>Whatever the card holds in its place is kept: the index is copied to this computer like before
+     * any change, and so is the temporary one before it is removed.
+     *
+     * @param destination where on this computer the temporary index goes, if there is one; must not exist
+     * @return how many packs are listed again
+     */
+    public CompletableFuture<Integer> restoreIndex(Path destination) {
+        if (this.device == null || this.partitionMountPoint == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+
+        return CompletableFuture.supplyAsync(() -> {
+            synchronized (PACK_INDEX_LOCK) {
+                Card card = new Card(this.partitionMountPoint);
+                Path root = Paths.get(card.root);
+                PartitionCheck check = checkPartitionNow();
+                if (check.getIndexProblem() == null || check.getRestorable().isEmpty()) {
+                    throw new StoryTellerException("There is no list of packs to restore on this device");
+                }
+                Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
+                if (Files.isRegularFile(temporaryIndex)) {
+                    moveToComputer(card, temporaryIndex, destination);
+                }
+                card.requireUnchanged();
+                writePackIndex(card.root, check.getRestorable()).join();
+                LOGGER.info("Restored the list of packs: " + check.getRestorable().size());
+                return check.getRestorable().size();
+            }
+        });
+    }
+
+    /** Lists again, after the others, a leftover the check has recognised as a pack this device had. */
+    public CompletableFuture<Boolean> putBack(String name) {
+        if (this.device == null || this.partitionMountPoint == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+
+        return CompletableFuture.supplyAsync(() -> {
+            synchronized (PACK_INDEX_LOCK) {
+                Card card = new Card(this.partitionMountPoint);
+                UUID uuid = checkPartitionNow().getLeftovers().stream()
+                        .filter(leftover -> leftover.getName().equals(name) && leftover.getUuid() != null)
+                        .map(PartitionCheck.Leftover::getUuid)
+                        .findFirst().orElseThrow(() -> new StoryTellerException("Not a pack this device had: " + name));
+                List<UUID> packUUIDs = readPackIndexNow(card.root);
+                packUUIDs.add(uuid);
+                card.requireUnchanged();
+                return writePackIndex(card.root, packUUIDs).join();
+            }
+        });
     }
 
     /**
@@ -625,38 +727,42 @@ public class FsStoryTellerAsyncDriver {
             Path root = Paths.get(card.root);
             // Checked again: the card may have changed since the check that named it
             PartitionCheck check = checkPartitionNow();
-            boolean index = TEMPORARY_INDEX_FILENAME.equals(name);
             if (check.getLeftovers().stream().noneMatch(leftover -> leftover.getName().equals(name))
                     && check.getIncomplete().stream().noneMatch(incomplete -> incomplete.getFolderName().equals(name))) {
                 throw new StoryTellerException("Not a leftover of this device: " + name);
             }
-            Path source = index ? root.resolve(name) : root.resolve(CONTENT_FOLDER).resolve(name);
-            try {
-                Files.createDirectories(destination.getParent());
-                Files.createDirectory(destination);
-                try {
-                    copyAndCompare(source, destination.resolve(name));
-                    flushToDisk(destination);
-                    card.requireUnchanged();
-                } catch (IOException | RuntimeException e) {
-                    removeOwnFolder(destination.toFile(), e);
-                    throw e;
-                }
-            } catch (IOException e) {
-                throw new StoryTellerException("Failed to set aside " + name + "; the device was not changed", e);
-            }
-            try {
-                if (index) {
-                    Files.delete(source);
-                } else {
-                    org.apache.commons.io.FileUtils.deleteDirectory(source.toFile());
-                }
-            } catch (IOException e) {
-                throw new StoryTellerException("A complete copy of " + name + " is in " + destination
-                        + ", but it could not be entirely removed from the device", e);
-            }
-            LOGGER.info("Moved " + source + " to " + destination);
+            boolean index = TEMPORARY_INDEX_FILENAME.equals(name);
+            moveToComputer(card, index ? root.resolve(name) : root.resolve(CONTENT_FOLDER).resolve(name), destination);
         }
+    }
+
+    private void moveToComputer(Card card, Path source, Path destination) {
+        String name = source.getFileName().toString();
+        try {
+            Files.createDirectories(destination.getParent());
+            Files.createDirectory(destination);
+            try {
+                copyAndCompare(source, destination.resolve(name));
+                flushToDisk(destination);
+                card.requireUnchanged();
+            } catch (IOException | RuntimeException e) {
+                removeOwnFolder(destination.toFile(), e);
+                throw e;
+            }
+        } catch (IOException e) {
+            throw new StoryTellerException("Failed to set aside " + name + "; the device was not changed", e);
+        }
+        try {
+            if (Files.isDirectory(source)) {
+                org.apache.commons.io.FileUtils.deleteDirectory(source.toFile());
+            } else {
+                Files.delete(source);
+            }
+        } catch (IOException e) {
+            throw new StoryTellerException("A complete copy of " + name + " is in " + destination
+                    + ", but it could not be entirely removed from the device", e);
+        }
+        LOGGER.info("Moved " + source + " to " + destination);
     }
 
     private void copyAndCompare(Path source, Path copy) throws IOException {

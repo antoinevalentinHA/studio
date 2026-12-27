@@ -36,12 +36,20 @@ public interface IStoryTellerService {
 
     /**
      * What the device holds that its index does not account for: {@code leftovers} ({@code name},
-     * {@code size}, {@code index}) and {@code missing}, the packs listed without their content.
+     * {@code size}, {@code index}, {@code pack} when recognised), {@code missing}, the packs listed
+     * without their content, and {@code incomplete}, those which lack files. With an
+     * {@code indexProblem}, only {@code restorable}: the packs it can be given back.
      */
     CompletableFuture<JsonObject> check();
 
     /** Moves a leftover to this computer, and returns the folder it is now in. */
     CompletableFuture<String> setAside(String name);
+
+    /** Gives back to the device its last known list of packs, and returns how many it names. */
+    CompletableFuture<Integer> restoreIndex();
+
+    /** Lists again a leftover recognised as a pack this device had. */
+    CompletableFuture<Boolean> putBack(String name);
 
     CompletableFuture<Void> dump(String outputPath);
 }

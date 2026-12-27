@@ -390,12 +390,16 @@ public class StoryTellerService implements IStoryTellerService {
         check.getLeftovers().forEach(leftover -> leftovers.add(new JsonObject()
                 .put("name", leftover.getName())
                 .put("size", leftover.getSizeInBytes())
-                .put("index", leftover.isIndex())));
+                .put("index", leftover.isIndex())
+                .put("pack", leftover.getUuid() == null ? null : describe(leftover.getUuid()))));
         JsonArray missing = new JsonArray();
         check.getMissingContent().forEach(uuid -> missing.add(describe(uuid)));
         JsonArray incomplete = new JsonArray();
         check.getIncomplete().forEach(pack -> incomplete.add(describe(pack.getUuid()).put("folderName", pack.getFolderName())));
+        JsonArray restorable = new JsonArray();
+        check.getRestorable().forEach(uuid -> restorable.add(describe(uuid)));
         return new JsonObject()
+                .put("restorable", restorable)
                 .put("indexProblem", check.getIndexProblem() == null ? null : check.getIndexProblem().name())
                 .put("leftovers", leftovers)
                 .put("missing", missing)
@@ -413,10 +417,28 @@ public class StoryTellerService implements IStoryTellerService {
         if (fsDevice == null) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
-        // Dated, so that nothing set aside earlier is ever in the way
-        String folder = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
-        Path destination = Paths.get(System.getProperty("user.home"), ".studio", "recovered", folder);
+        Path destination = recoveryFolder();
         return fsDriver.setAside(name, destination).thenApply(done -> destination.toString());
+    }
+
+    public CompletableFuture<Integer> restoreIndex() {
+        if (fsDevice == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+        return fsDriver.restoreIndex(recoveryFolder());
+    }
+
+    public CompletableFuture<Boolean> putBack(String name) {
+        if (fsDevice == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+        return fsDriver.putBack(name);
+    }
+
+    /** Dated, so that nothing set aside earlier is ever in the way. */
+    private static Path recoveryFolder() {
+        String folder = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
+        return Paths.get(System.getProperty("user.home"), ".studio", "recovered", folder);
     }
 
     public CompletableFuture<Void> dump(String outputPath) {

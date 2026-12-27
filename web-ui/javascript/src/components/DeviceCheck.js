@@ -11,7 +11,7 @@ import {withTranslation} from "react-i18next";
 import {toast} from "react-toastify";
 
 import {actionRefreshDevice, actionRemoveFromDevice} from "../actions";
-import {fetchDeviceCheck, setAside} from "../services/device";
+import {fetchDeviceCheck, putBack, restoreIndex, setAside} from "../services/device";
 import {formatSize} from "../utils/size";
 import IssueReportToast from "./IssueReportToast";
 import Modal from "./Modal";
@@ -59,14 +59,21 @@ class DeviceCheck extends React.Component {
             });
     };
 
-    onSetAside = name => () => {
+    onSetAside = name => () => this.run(setAside(name), 'setAside');
+
+    onPutBack = name => () => this.run(putBack(name), 'putBack');
+
+    onRestoreIndex = () => this.run(restoreIndex(), 'indexRestored');
+
+    /** The key names the toast of a success, with what was answered, and that of a failure. */
+    run = (operation, key) => {
         const { t } = this.props;
         this.setState({busy: true});
-        setAside(name)
-            .then(({path}) => toast.success(t('toasts.device.setAside', {path}), {autoClose: false}))
+        operation
+            .then(answer => toast.success(t('toasts.device.' + key, answer), {autoClose: false}))
             .catch(e => {
-                console.error('failed to set aside', e);
-                toast.error(<IssueReportToast content={<>{t('toasts.device.setAsideFailed')}</>} error={e} showDetails />, {autoClose: false});
+                console.error('failed: ' + key, e);
+                toast.error(<IssueReportToast content={<>{t('toasts.device.' + key + 'Failed')}</>} error={e} showDetails />, {autoClose: false});
             })
             .then(this.props.refreshDevice)
             .then(this.refresh)
@@ -103,7 +110,15 @@ class DeviceCheck extends React.Component {
                            {count === 0 && <p>{t('dialogs.deviceCheck.nothing')}</p>}
                            {problem && <>
                                <p>{t('dialogs.deviceCheck.indexProblem.' + problem)}</p>
-                               <p><strong>{t('dialogs.deviceCheck.indexProblem.advice')}</strong></p>
+                               {check.restorable.length > 0
+                                   ? <>
+                                       <p>{t('dialogs.deviceCheck.restorable', {count: check.restorable.length})}</p>
+                                       <ul>{check.restorable.map(pack => <li key={pack.uuid}>{pack.title || pack.uuid}</li>)}</ul>
+                                       <button type="button" className="btn btn-primary" disabled={busy} onClick={this.onRestoreIndex}>
+                                           {t('dialogs.deviceCheck.restoreIndex')}
+                                       </button>
+                                   </>
+                                   : <p><strong>{t('dialogs.deviceCheck.indexProblem.advice')}</strong></p>}
                            </>}
                            {check.incomplete.length > 0 && <>
                                <p>{t('dialogs.deviceCheck.incomplete')}</p>
@@ -124,6 +139,12 @@ class DeviceCheck extends React.Component {
                                            <strong>{t(leftover.index ? 'dialogs.deviceCheck.index' : 'dialogs.deviceCheck.folder')}</strong>
                                            {' '}<code>{leftover.name}</code> ({formatSize(leftover.size, this.props.i18n.language)})
                                        </span>
+                                       {leftover.pack && <>
+                                           <span>{leftover.pack.title || leftover.pack.uuid}</span>
+                                           <button type="button" className="btn btn-default btn-sm" disabled={busy} onClick={this.onPutBack(leftover.name)}>
+                                               {t('dialogs.deviceCheck.putBack')}
+                                           </button>
+                                       </>}
                                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={this.onSetAside(leftover.name)}>
                                            {t('dialogs.deviceCheck.setAside')}
                                        </button>

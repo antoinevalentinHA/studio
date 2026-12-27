@@ -58,6 +58,7 @@ final class DriverTestSupport {
         T driver = OBJENESIS.newInstance(type);
         setDriverField(driver, "partitionMountPoint", partitionRoot.toString());
         setDriverField(driver, "packIndexWriter", packIndexWriter);
+        setDriverField(driver, "packIndexBackups", new PackIndexBackups(backupsOf(partitionRoot)));
         return driver;
     }
 
@@ -81,6 +82,11 @@ final class DriverTestSupport {
         T driver = driverMountedOn(type, partitionRoot, packIndexWriter);
         setDriverField(driver, "device", newInertDevice(1));
         return driver;
+    }
+
+    /** Where a driver under test looks for copies. Nothing is there unless the test puts it. */
+    static Path backupsOf(Path partitionRoot) {
+        return partitionRoot.resolveSibling(partitionRoot.getFileName() + "-backups");
     }
 
     /** Two of them are equal when their pointers are, as for real ones. */

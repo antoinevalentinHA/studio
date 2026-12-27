@@ -280,11 +280,20 @@ public class MockStoryTellerService implements IStoryTellerService {
         return CompletableFuture.completedFuture(new JsonObject()
                 .put("leftovers", new JsonArray())
                 .put("missing", new JsonArray())
-                .put("incomplete", new JsonArray()));
+                .put("incomplete", new JsonArray())
+                .put("restorable", new JsonArray()));
     }
 
     public CompletableFuture<String> setAside(String name) {
         return CompletableFuture.failedFuture(new IOException("Not a leftover of this device: " + name));
+    }
+
+    public CompletableFuture<Integer> restoreIndex() {
+        return CompletableFuture.failedFuture(new IOException("Nothing to restore"));
+    }
+
+    public CompletableFuture<Boolean> putBack(String name) {
+        return CompletableFuture.failedFuture(new IOException("Not a pack this device had: " + name));
     }
 
     public CompletableFuture<Void> dump(String outputPath) {
