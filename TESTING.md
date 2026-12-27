@@ -80,7 +80,7 @@ Nothing here touches a device. Fixtures are synthesised in code; no device data 
 
 | Suite | Tests |
 | --- | --- |
-| Java, standard | **478** on Linux, 51 skipped — the FAT32 classes, the Windows-only cases, and cases that need something the machine may not have |
+| Java, standard | **479** on Linux, 39 skipped — the FAT32 classes, the Windows-only cases, and cases that need something the machine may not have |
 | Java, driver module on FAT32 | run by the `FAT32` workflow, which fails if any of the FAT32 tests is skipped |
 | JavaScript | **206** |
 
