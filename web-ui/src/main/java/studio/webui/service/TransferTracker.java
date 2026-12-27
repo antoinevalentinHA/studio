@@ -19,8 +19,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tells the web UI how each transfer goes: on the event bus as it happens, and on request afterwards.
@@ -29,7 +31,7 @@ import java.util.concurrent.CompletionException;
  * can only subscribe once it knows the identifier of the transfer. A transfer refused at once — no
  * room on the card, a folder already there — was over before anyone listened, so the page went on
  * waiting, and refused every other operation meanwhile. The outcome is therefore kept, and the page
- * asks for it after subscribing.
+ * asks for it until it knows. Events are published, not sent: with two tabs open, both are told.
  */
 public class TransferTracker {
 
@@ -48,12 +50,16 @@ public class TransferTracker {
                 }
             });
 
+    private final Set<String> running = ConcurrentHashMap.newKeySet();
+
     public TransferTracker(EventBus eventBus) {
         this.eventBus = eventBus;
     }
 
     public String start() {
-        return UUID.randomUUID().toString();
+        String transferId = UUID.randomUUID().toString();
+        running.add(transferId);
+        return transferId;
     }
 
     public TransferProgressListener listener(String transferId) {
@@ -72,7 +78,7 @@ public class TransferTracker {
 
     public void progress(String transferId, double progress) {
         LOGGER.debug("Transfer " + transferId + ": " + progress);
-        eventBus.send("storyteller.transfer." + transferId + ".progress", new JsonObject().put("progress", progress));
+        eventBus.publish("storyteller.transfer." + transferId + ".progress", new JsonObject().put("progress", progress));
     }
 
     /** @param failure what went wrong, or {@code null} for a success */
@@ -84,15 +90,21 @@ public class TransferTracker {
         }
         // Kept first: whoever asks after subscribing either finds it here or receives it
         outcomes.put(transferId, outcome);
-        eventBus.send("storyteller.transfer." + transferId + ".done", outcome);
+        running.remove(transferId);
+        eventBus.publish("storyteller.transfer." + transferId + ".done", outcome);
     }
 
-    /** {@code done}, with {@code success} and {@code reason} once it is; {@code done} is false for an unknown one. */
+    /**
+     * {@code done}, with {@code success} and {@code reason} once it is. {@code known} is false for a
+     * transfer of a previous run of STUdio, about which nothing will ever be learnt.
+     */
     public JsonObject state(String transferId) {
+        // In this order: a transfer that ends in between is found among the outcomes
+        boolean isRunning = running.contains(transferId);
         JsonObject outcome = outcomes.get(transferId);
         return outcome == null
-                ? new JsonObject().put("done", false)
-                : outcome.copy().put("done", true);
+                ? new JsonObject().put("done", false).put("known", isRunning)
+                : outcome.copy().put("done", true).put("known", true);
     }
 
     /** What was being done, then why it failed: the messages of the causes, without the wrappers. */

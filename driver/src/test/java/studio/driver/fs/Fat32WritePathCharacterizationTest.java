@@ -190,9 +190,9 @@ class Fat32WritePathCharacterizationTest {
     @SuppressWarnings("unchecked")
     private static void writePackIndex(FsStoryTellerAsyncDriver driver, List<UUID> uuids) {
         try {
-            Method method = FsStoryTellerAsyncDriver.class.getDeclaredMethod("writePackIndex", List.class);
+            Method method = FsStoryTellerAsyncDriver.class.getDeclaredMethod("writePackIndex", String.class, List.class);
             method.setAccessible(true);
-            ((CompletableFuture<Boolean>) method.invoke(driver, uuids)).join();
+            ((CompletableFuture<Boolean>) method.invoke(driver, driver.getPartitionMountPoint(), uuids)).join();
         } catch (InvocationTargetException e) {
             throw new IllegalStateException(e.getCause());
         } catch (ReflectiveOperationException e) {
