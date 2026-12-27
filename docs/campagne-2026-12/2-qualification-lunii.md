@@ -33,7 +33,7 @@ Les durées sont des estimations, à corriger après la première session.
 
 - [ ] Télécharger l'archive du système dans l'exécution [52082500120](https://github.com/antoinevalentinHA/studio/actions/runs/52082500120) du workflow *Packages*, en bas de page, *Artifacts* : `studio-windows-x64`, `studio-linux-x64`, `studio-macos-x64` ou `studio-macos-arm64`. Il faut être connecté à GitHub.
 - [ ] Vérifier que cette page indique bien le commit `f8f2a80`. L'application affiche `0.4.3-fork.2`, comme la préversion publiée : elle ne permet pas de les distinguer. Ranger les deux dans des dossiers aux noms différents.
-- [ ] Noter l'empreinte de l'archive : `Get-FileHash <archive>.zip`. C'est elle qui relie le relevé au candidat.
+- [ ] Comparer l'empreinte du fichier téléchargé, `Get-FileHash <fichier>.zip`, à celle du [point de reprise](README.md), puis la noter. C'est elle qui relie le relevé au candidat. Certains navigateurs, dont Safari, décompressent d'office : désactiver cette option.
 - [ ] Ne pas utiliser une compilation locale : les sessions 4 et 5 avaient cette limite.
 
 > Les archives expirent vers le 27 mars 2027. Passé cette date, relancer l'exécution depuis sa page, ou lancer *Packages* à la main sur `master` après la fusion.

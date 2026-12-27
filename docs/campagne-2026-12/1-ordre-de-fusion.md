@@ -59,6 +59,8 @@ GitHub marque une PR comme *Merged* quand son dernier commit est dans `master`. 
 | #85 | mainteneur | Noms des packs officiels | `8bf5b93` | fusionnée |
 | #86 | mainteneur | Node 24 | `09f3963` | fusionnée. Relire l'issue #44, qu'elle traite |
 
+#87 contient ce dossier et rien d'autre. Elle se fusionne quand on veut, de préférence après #80 et la vérification de l'arbre.
+
 Les PR #69 à #86 ont été préparées avec l'aide d'une IA, comme leurs commits l'indiquent.
 
 **À faire à la main ensuite**, car GitHub ne le fait pas : vérifier que les 27 PR sont bien marquées fusionnées, relire les issues #44, #46 et #68 avant de les fermer, laisser #45 ouverte (elle demande une décision), et supprimer les branches `claude/…`, dont `claude/integration-lgnap-9` et `claude/pr60-dialog-text`, qui n'ont pas de PR.
