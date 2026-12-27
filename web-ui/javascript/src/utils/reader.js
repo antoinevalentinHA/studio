@@ -264,7 +264,8 @@ export function readFromArchive(file) {
                 // Add links from actual stage nodes to actual action nodes or simplified nodes
                 json.stageNodes.filter(node => (node.type || 'stage') === 'stage').forEach(node => {
                     var stageNode = stageNodes.get(node.uuid);
-                    if (node.okTransition) {
+                    // There is no OK port either without the OK button and autoplay, which nothing could follow anyway
+                    if (node.okTransition && stageNode.okPort) {
                         links.push(stageNode.okPort.link(getTransitionTargetNode(node.okTransition, actionNodes, simplifiedNodes)));
                     }
                     // Make sure home port exists, because a bug in pack writer produced incorrect story packs with home transition and disabled home button (#100)
