@@ -153,6 +153,7 @@ counts.
 | Windows DOS attributes, `ATOMIC_MOVE` | `WindowsFileSemanticsCharacterizationTest` | Windows only, skipped elsewhere |
 | Same, on FAT32 | `Fat32AtomicMoveCharacterizationTest` | opt-in, see below |
 | Partition discovery: late mount, cancellation, retry | `DevicePartitionLocatorTest` | |
+| Detection by the mounted partition, without libusb | `PartitionWatcherTest` | **specifications** — the fallback when no native library loads, or on request |
 | Detection state machine: plug, unplug during search, replug | `FsDeviceDetectionTest` | |
 | libusb workers surviving transient failures, backoff, abort | `LibUsbWorkerResilienceTest` | covers the Windows polling path |
 | libusb context ownership, shared init, idempotent shutdown | `LibUsbLifecycleTest` | |

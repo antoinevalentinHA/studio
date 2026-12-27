@@ -51,7 +51,8 @@ public class StoryTellerService implements IStoryTellerService {
     private RawStoryTellerAsyncDriver driver;
     private FsStoryTellerAsyncDriver fsDriver;
     private Device device;
-    private Device fsDevice;
+    /** Known by its partition: there may be no USB device to refer to. */
+    private volatile boolean fsDevicePlugged;
 
 
     public StoryTellerService(EventBus eventBus, DatabaseMetadataService databaseMetadataService) {
@@ -114,44 +115,38 @@ public class StoryTellerService implements IStoryTellerService {
         fsDriver.registerDeviceListener(new DeviceHotplugEventListener() {
             @Override
             public void onDevicePlugged(Device device) {
-                if (device == null) {
-                    LOGGER.error("Device 2.x plugged but got null device");
-                    // Send 'failure' event on bus
-                    eventBus.publish("storyteller.failure", null);
-                } else {
-                    LOGGER.info("Device 2.x plugged");
-                    StoryTellerService.this.fsDevice = device;
-                    CompletableFuture.runAsync(() -> fsDriver.getDeviceInfos()
-                            .handle((infos, e) -> {
-                                if (e != null) {
-                                    LOGGER.error("Failed to plug device 2.x", e);
-                                    // Send 'failure' event on bus
-                                    eventBus.publish("storyteller.failure", null);
-                                } else {
-                                    JsonObject eventData = new JsonObject()
-                                            .put("uuid", Hex.encodeHexString(infos.getUuid()))
-                                            .put("serial", infos.getSerialNumber())
-                                            .put("firmware", infos.getFirmwareMajor() + "." + infos.getFirmwareMinor())
-                                            .put("storage", new JsonObject()
-                                                    .put("size", infos.getSdCardSizeInBytes())
-                                                    .put("free", infos.getSdCardSizeInBytes() - infos.getUsedSpaceInBytes())
-                                                    .put("taken", infos.getUsedSpaceInBytes())
-                                            )
-                                            .put("error", false)
-                                            .put("driver", "fs");
-                                    // Send 'plugged' event on bus
-                                    eventBus.publish("storyteller.plugged", eventData);
-                                }
-                                return null;
-                            })
-                    );
-                }
+                LOGGER.info("Device 2.x plugged");
+                StoryTellerService.this.fsDevicePlugged = true;
+                CompletableFuture.runAsync(() -> fsDriver.getDeviceInfos()
+                        .handle((infos, e) -> {
+                            if (e != null) {
+                                LOGGER.error("Failed to plug device 2.x", e);
+                                // Send 'failure' event on bus
+                                eventBus.publish("storyteller.failure", null);
+                            } else {
+                                JsonObject eventData = new JsonObject()
+                                        .put("uuid", Hex.encodeHexString(infos.getUuid()))
+                                        .put("serial", infos.getSerialNumber())
+                                        .put("firmware", infos.getFirmwareMajor() + "." + infos.getFirmwareMinor())
+                                        .put("storage", new JsonObject()
+                                                .put("size", infos.getSdCardSizeInBytes())
+                                                .put("free", infos.getSdCardSizeInBytes() - infos.getUsedSpaceInBytes())
+                                                .put("taken", infos.getUsedSpaceInBytes())
+                                        )
+                                        .put("error", false)
+                                        .put("driver", "fs");
+                                // Send 'plugged' event on bus
+                                eventBus.publish("storyteller.plugged", eventData);
+                            }
+                            return null;
+                        })
+                );
             }
 
             @Override
             public void onDeviceUnplugged(Device device) {
                 LOGGER.info("Device 2.x unplugged");
-                StoryTellerService.this.fsDevice = null;
+                StoryTellerService.this.fsDevicePlugged = false;
                 // Send 'unplugged' event on bus
                 eventBus.publish("storyteller.unplugged", null);
             }
@@ -161,7 +156,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<Optional<JsonObject>> deviceInfos() {
         if (device != null) {
             return deviceInfosV1();
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return deviceInfosV2();
         } else {
             return CompletableFuture.completedFuture(Optional.empty());
@@ -205,7 +200,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<JsonArray> packs() {
         if (device != null) {
             return packsV1();
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return packsV2();
         } else {
             return CompletableFuture.completedFuture(new JsonArray());
@@ -235,7 +230,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<Optional<String>> addPack(String uuid, File packFile) {
         if (device != null) {
             return addPackV1(uuid, packFile);
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return addPackV2(uuid, packFile);
         } else {
             return CompletableFuture.completedFuture(Optional.empty());
@@ -302,7 +297,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<Boolean> deletePack(String uuid) {
         if (device != null) {
             return driver.deletePack(uuid);
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return fsDriver.deletePack(uuid);
         } else {
             return CompletableFuture.completedFuture(false);
@@ -312,7 +307,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<Boolean> reorderPacks(List<String> uuids) {
         if (device != null) {
             return driver.reorderPacks(uuids);
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return fsDriver.reorderPacks(uuids);
         } else {
             return CompletableFuture.completedFuture(false);
@@ -322,7 +317,7 @@ public class StoryTellerService implements IStoryTellerService {
     public CompletableFuture<Optional<String>> extractPack(String uuid, File packFile) {
         if (device != null) {
             return extractPackV1(uuid, packFile);
-        } else if (fsDevice != null) {
+        } else if (fsDevicePlugged) {
             return extractPackV2(uuid, packFile);
         } else {
             return CompletableFuture.completedFuture(Optional.empty());
@@ -379,7 +374,7 @@ public class StoryTellerService implements IStoryTellerService {
     }
 
     public CompletableFuture<JsonObject> check() {
-        if (fsDevice == null) {
+        if (!fsDevicePlugged) {
             return CompletableFuture.completedFuture(describe(new PartitionCheck(List.of(), List.of(), List.of())));
         }
         return fsDriver.checkPartition().thenApply(this::describe);
@@ -414,7 +409,7 @@ public class StoryTellerService implements IStoryTellerService {
     }
 
     public CompletableFuture<String> setAside(String name) {
-        if (fsDevice == null) {
+        if (!fsDevicePlugged) {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
         Path destination = recoveryFolder();

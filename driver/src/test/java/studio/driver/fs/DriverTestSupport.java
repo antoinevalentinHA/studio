@@ -81,6 +81,7 @@ final class DriverTestSupport {
     static <T extends FsStoryTellerAsyncDriver> T pluggedDriverMountedOn(Class<T> type, Path partitionRoot, PackIndexWriter packIndexWriter) {
         T driver = driverMountedOn(type, partitionRoot, packIndexWriter);
         setDriverField(driver, "device", newInertDevice(1));
+        setDriverField(driver, "listeners", new java.util.ArrayList<>());
         return driver;
     }
 
