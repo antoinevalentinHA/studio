@@ -17,6 +17,10 @@
       "firmware": "Version firmware :",
       "empty": "Aucun pack d'histoires dans l'appareil.",
       "removePack": "Supprimer ce pack d'histoires de l'appareil",
+      "used": "Espace utilisé",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "copyPack": "Copier ce pack d'histoires dans la bibliothèque",
       "sdcardsize": "Taille Carte SD :",
       "sdcardunit": "Go",
       "packs": {
@@ -35,6 +39,7 @@
         "link2": "ou ouvrez un pack d'exemple",
         "suffix": " dans l'éditeur."
       },
+      "sendToDevice": "Envoyer vers l'appareil",
       "convertPackToArchive": "Convertir ce pack d'histoires au format archive (éditable)",
       "convertPackToRaw": "Convertir ce pack d'histoires au format brut (v1.x)",
       "convertPackToFs": "Convertir ce pack d'histoires au format FS (v2.x)",
@@ -266,6 +271,7 @@
 
   "dialogs": {
     "shared": {
+      "close": "Fermer",
       "yes": "Oui",
       "no": "Non",
       "ok": "OK"

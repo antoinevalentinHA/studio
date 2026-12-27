@@ -31,8 +31,15 @@
 .App-header .flags {
 }
 
-.App-header .flags span {
-    cursor: pointer;
+.App-header button {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: inherit;
+}
+
+.App-header .flags button {
+    padding: 0 4px;
 }
 
 .App-header .welcome {

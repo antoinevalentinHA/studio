@@ -280,6 +280,10 @@
     color: #23527c;
 }
 
+.pack-grid .pack-tile button.pack-action[aria-disabled="true"] {
+    opacity: .4;
+}
+
 .device-dropzone {
     height: calc(100vh - 160px - 48px);
     overflow-y: scroll;
