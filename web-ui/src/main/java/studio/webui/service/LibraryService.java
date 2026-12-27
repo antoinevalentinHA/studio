@@ -30,6 +30,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -52,6 +53,8 @@ public class LibraryService {
     public static final String LOCAL_LIBRARY_PATH = "/.studio/library/";
     public static final String TMP_DIR_PROP = "studio.tmpdir";
     public static final String TMP_DIR_PATH = "/.studio/tmp/";
+    /** A copy that has not ended, or that a crash cut short. Never a pack. */
+    static final String PARTIAL_COPY_PREFIX = ".copying-";
 
     private final Logger LOGGER = LoggerFactory.getLogger(LibraryService.class);
 
@@ -177,6 +180,7 @@ public class LibraryService {
                 return new JsonArray(
                         paths
                                 .filter(path -> !path.equals(Paths.get(libraryPath())))
+                                .filter(path -> !path.getFileName().toString().startsWith(PARTIAL_COPY_PREFIX))
                                 .map(this::readPackFileCached)
                                 .filter(Optional::isPresent)
                                 .map(Optional::get)
@@ -268,13 +272,14 @@ public class LibraryService {
     private Optional<Path> convert(String packPath, String sourceLabel, String targetLabel,
                                    String extension, String provenanceKind,
                                    PackReader reader, AssetTransform transform, PackWriter writer) {
+        Path tmp = null;
         try {
             // Observed before the conversion reads it; observed again afterwards, and
             // recorded only if the two agree. See recordProvenance.
             Optional<String> sourceBefore = sourceIdentity(packPath);
 
             boolean producesFolder = extension == null;
-            Path tmp = producesFolder ? createTempDirectory(packPath) : createTempFile(packPath, extension);
+            tmp = producesFolder ? createTempDirectory("pack") : createTempFile("pack", extension);
             LOGGER.info("Pack is in " + sourceLabel + " format. Converting to " + targetLabel
                     + " format and storing in temporary " + (producesFolder ? "folder: " : "file: ")
                     + tmp.toAbsolutePath());
@@ -291,7 +296,7 @@ public class LibraryService {
                     + System.currentTimeMillis() + (producesFolder ? "" : extension);
             Path destinationPath = requireLibraryEntry(destinationName);
             LOGGER.info("Moving " + targetLabel + " format pack into local library: " + destinationPath);
-            Files.move(produced, destinationPath);
+            moveIntoLibrary(produced, destinationPath);
             recordProvenance(packPath, sourceBefore, destinationPath, provenanceKind);
 
             return Optional.of(Paths.get(destinationName));
@@ -299,6 +304,44 @@ public class LibraryService {
             String message = "Failed to convert " + sourceLabel + " format pack to " + targetLabel + " format";
             LOGGER.error(message, e);
             throw new RuntimeException(message, e);
+        } finally {
+            // Left behind by a failure, and by every conversion to a folder, whose writer creates
+            // the pack inside the temporary directory
+            if (tmp != null) {
+                FileUtils.deleteQuietly(tmp.toFile());
+            }
+        }
+    }
+
+    /**
+     * Moves a finished file or folder to its place in the library.
+     *
+     * <p>The library may be on another drive than the temporary folder, and a folder cannot be
+     * renamed from one to the other: it has to be copied. Whatever a failed copy leaves is removed,
+     * since this is what created it.
+     */
+    private static void moveIntoLibrary(Path produced, Path destination) throws IOException {
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            throw new FileAlreadyExistsException(destination.toString());
+        }
+        try {
+            Files.move(produced, destination);
+        } catch (IOException e) {
+            if (!Files.isDirectory(produced)) {
+                throw e;
+            }
+            copyIntoLibrary(produced, destination);
+        }
+    }
+
+    private static void copyIntoLibrary(Path produced, Path destination) throws IOException {
+        // Under a name the listing skips until it is whole: a pack cut short looks like any other
+        Path partial = destination.resolveSibling(PARTIAL_COPY_PREFIX + destination.getFileName());
+        try {
+            FileUtils.copyDirectory(produced.toFile(), partial.toFile());
+            Files.move(partial, destination);
+        } finally {
+            FileUtils.deleteQuietly(partial.toFile());
         }
     }
 

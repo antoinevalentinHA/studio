@@ -487,7 +487,7 @@ export const actionConvertInLibrary = (uuid, path, format, allowEnriched, contex
                     dispatch(actionRefreshLibrary(t));
                     return resp.path;
                 } else {
-                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}</>} />, autoClose: false });
+                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}{resp.reason && <><br/>{resp.reason}</>}</>} />, autoClose: false });
                 }
             })
             .catch(e => {
