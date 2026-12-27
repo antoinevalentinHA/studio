@@ -202,6 +202,49 @@ class PackIndexTemporaryFileTest {
         }
     }
 
+    /** Refuses the installation the first times, as Windows does while another program reads the index. */
+    private static final class IndexInUse extends TemporaryFilePackIndexWriter {
+        private final int refusals;
+        private int attempts;
+
+        private IndexInUse(int refusals) {
+            this.refusals = refusals;
+        }
+
+        @Override
+        void installIndex(Path temporary, Path index) throws IOException {
+            if (++attempts <= refusals) {
+                throw new java.nio.file.AccessDeniedException(index.toString());
+            }
+            super.installIndex(temporary, index);
+        }
+    }
+
+    @Test
+    @DisplayName("an index another program is reading is installed once it lets go")
+    void indexInUseForAMoment() throws IOException {
+        writeIndex(PACK_A);
+        IndexInUse writer = new IndexInUse(3);
+
+        write(writer, PACK_B);
+
+        assertEquals(4, writer.attempts);
+        assertArrayEquals(encode(PACK_B), Files.readAllBytes(index()));
+    }
+
+    @Test
+    @DisplayName("an index that stays in use is given up on, untouched and without a temporary")
+    void indexInUseForGood() throws IOException {
+        writeIndex(PACK_A);
+        IndexInUse writer = new IndexInUse(Integer.MAX_VALUE);
+
+        assertThrows(java.nio.file.AccessDeniedException.class, () -> write(writer, PACK_B));
+
+        assertEquals(TemporaryFilePackIndexWriter.INSTALL_ATTEMPTS, writer.attempts);
+        assertArrayEquals(encode(PACK_A), Files.readAllBytes(index()));
+        assertFalse(Files.exists(temporary()));
+    }
+
     // ------------------------------------------------------------------ R2
 
     @Nested
