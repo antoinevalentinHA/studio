@@ -40,12 +40,64 @@ public class PartitionCheck {
         }
     }
 
+    /** Why the index cannot tell what belongs to the packs of the device. */
+    public enum IndexProblem {
+        /** Absent, or impossible to read. */
+        UNREADABLE,
+        /** Not a list of packs: cut in the middle of an entry, or overwritten with zeros. */
+        DAMAGED,
+        /** Lists nothing, while there is content on the card. */
+        EMPTY
+    }
+
+    /** A pack of the index whose folder lacks a file every pack has. */
+    public static class Incomplete {
+
+        private final UUID uuid;
+        private final String folderName;
+
+        public Incomplete(UUID uuid, String folderName) {
+            this.uuid = uuid;
+            this.folderName = folderName;
+        }
+
+        public UUID getUuid() {
+            return uuid;
+        }
+
+        public String getFolderName() {
+            return folderName;
+        }
+    }
+
+    private final IndexProblem indexProblem;
     private final List<Leftover> leftovers;
     private final List<UUID> missingContent;
+    private final List<Incomplete> incomplete;
 
-    public PartitionCheck(List<Leftover> leftovers, List<UUID> missingContent) {
+    public PartitionCheck(List<Leftover> leftovers, List<UUID> missingContent, List<Incomplete> incomplete) {
+        this(null, leftovers, missingContent, incomplete);
+    }
+
+    /** Nothing can be compared with an index that is itself in doubt. */
+    public PartitionCheck(IndexProblem indexProblem) {
+        this(indexProblem, List.of(), List.of(), List.of());
+    }
+
+    private PartitionCheck(IndexProblem indexProblem, List<Leftover> leftovers, List<UUID> missingContent, List<Incomplete> incomplete) {
+        this.indexProblem = indexProblem;
         this.leftovers = leftovers;
         this.missingContent = missingContent;
+        this.incomplete = incomplete;
+    }
+
+    /** {@code null} when the index can be relied on. */
+    public IndexProblem getIndexProblem() {
+        return indexProblem;
+    }
+
+    public List<Incomplete> getIncomplete() {
+        return incomplete;
     }
 
     public List<Leftover> getLeftovers() {

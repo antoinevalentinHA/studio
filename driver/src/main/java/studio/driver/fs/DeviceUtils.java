@@ -26,6 +26,8 @@ public class DeviceUtils {
 
     private static final Logger LOGGER = Logger.getLogger(DeviceUtils.class.getName());
 
+    private static volatile int lastExitValue = 0;
+
     public static List<String> listMountPoints() {
         if (SystemUtils.IS_OS_WINDOWS) {
             return Arrays.stream(File.listRoots())
@@ -62,9 +64,12 @@ public class DeviceUtils {
                 if (dfProcess != null) {
                     try {
                         int exitValue = dfProcess.waitFor();
-                        if (exitValue != 0) {
+                        // Some volume of the computer can make every call fail this way, and with
+                        // detection by partition this runs every few seconds
+                        if (exitValue != 0 && exitValue != lastExitValue) {
                             LOGGER.log(Level.SEVERE, "Abnormal command termination. Exit value: " + exitValue);
                         }
+                        lastExitValue = exitValue;
                         dfProcess.destroy();
                     } catch (InterruptedException e) {
                         LOGGER.log(Level.SEVERE, "Error while waiting for command to complete", e);

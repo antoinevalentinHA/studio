@@ -19,6 +19,8 @@
       "removePack": "Remove this story pack from device",
       "sdcardsize": "SD card size:",
       "check": {
+        "failed": "The content of the device could not be checked.",
+        "index": "The list of packs of the device is damaged",
         "found": "{{count}} item to check on the device",
         "found_plural": "{{count}} items to check on the device"
       },
@@ -160,6 +162,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio was restarted during the transfer, so its outcome is not known. Check the pack before relying on it."
+    },
     "channel": {
       "lost": "Lost connection to transfer monitoring. A transfer in progress is not affected. Reconnecting...",
       "restored": "Connection to transfer monitoring restored."
@@ -212,7 +217,7 @@
       "convertingFailed": "Failed to convert pack for the device.",
       "noConvertingFailed": "Failed to get pack for the device.",
       "adding": "Adding pack to device...",
-      "added": "Pack added to device.",
+      "added": "Pack added to device. Eject the device before unplugging it.",
       "addingFailed": "Failed to add pack to device.",
       "trackingLost": "Transfer monitoring was interrupted. The transfer is still running on the device: do not unplug it. Its state will be checked when the connection is restored.",
       "removing": "Removing pack from device...",
@@ -319,7 +324,14 @@
     "deviceCheck": {
       "title": "Device check",
       "nothing": "Nothing left to deal with.",
-      "leftovers": "The device holds data that belongs to none of its packs, for instance after an interrupted transfer. It takes up space and can prevent a pack from being added. Moving it to this computer keeps a copy.",
+      "indexProblem": {
+        "UNREADABLE": "The list of packs of the device is missing or cannot be read.",
+        "DAMAGED": "The list of packs of the device is damaged, probably because it was unplugged during a write.",
+        "EMPTY": "The device holds content, but its list of packs is empty.",
+        "advice": "Do not add or remove anything for now: the packs are probably still on the device, and STUdio cannot tell them from what an interrupted transfer left. If this device really has no pack, add one to go on."
+      },
+      "incomplete": "These packs are on the device, but some of their files are missing or damaged, usually after an interrupted transfer. Move what remains to this computer, then add the pack again from the library.",
+      "leftovers": "The device holds data that belongs to none of its packs, for instance after an interrupted transfer. It takes up space and can prevent a pack from being added. Moving it to this computer keeps a copy. Make sure no other tool is adding a pack to the device.",
       "folder": "Folder",
       "index": "Temporary list of packs",
       "setAside": "Move to this computer",

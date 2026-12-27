@@ -25,7 +25,7 @@ import Modal from "./Modal";
  */
 class DeviceCheck extends React.Component {
 
-    state = { check: null, open: false, busy: false };
+    state = { check: null, failed: false, open: false, busy: false };
 
     componentDidMount() {
         this.refresh();
@@ -46,17 +46,23 @@ class DeviceCheck extends React.Component {
         return fetchDeviceCheck()
             .then(check => {
                 if (!this.unmounted) {
-                    this.setState({check});
+                    this.setState({check, failed: false});
                 }
             })
-            // Only a check: the device remains usable without it
-            .catch(e => console.warn('failed to check the device', e));
+            // Only a check: the device remains usable without it. But "nothing to report" is not
+            // what a check that could not be made may look like.
+            .catch(e => {
+                console.warn('failed to check the device', e);
+                if (!this.unmounted) {
+                    this.setState({check: null, failed: true});
+                }
+            });
     };
 
-    onSetAside = leftover => () => {
+    onSetAside = name => () => {
         const { t } = this.props;
         this.setState({busy: true});
-        setAside(leftover.name)
+        setAside(name)
             .then(({path}) => toast.success(t('toasts.device.setAside', {path}), {autoClose: false}))
             .catch(e => {
                 console.error('failed to set aside', e);
@@ -78,19 +84,38 @@ class DeviceCheck extends React.Component {
 
     render() {
         const { t } = this.props;
-        const { check, open, busy } = this.state;
-        const count = check ? check.leftovers.length + check.missing.length : 0;
+        const { check, failed, open, busy } = this.state;
+        const problem = check && check.indexProblem;
+        const count = check ? check.leftovers.length + check.missing.length + check.incomplete.length + (problem ? 1 : 0) : 0;
         return (
-            <div className="device-check" role="status">
-                {count > 0 &&
-                <button type="button" className="btn btn-warning btn-sm" onClick={() => this.setState({open: true})}>
-                    <span className="glyphicon glyphicon-warning-sign" aria-hidden="true"/> {t('library.device.check.found', {count})}
-                </button>}
-                {open &&
+            <div className="device-check">
+                <div role="status">
+                    {failed && <p className="text-warning">{t('library.device.check.failed')}</p>}
+                    {count > 0 &&
+                    <button type="button" className={`btn btn-${problem ? 'danger' : 'warning'} btn-sm`} onClick={() => this.setState({open: true})}>
+                        <span className="glyphicon glyphicon-warning-sign" aria-hidden="true"/> {t(problem ? 'library.device.check.index' : 'library.device.check.found', {count})}
+                    </button>}
+                </div>
+                {open && check &&
                 <Modal id="device-check"
                        title={t('dialogs.deviceCheck.title')}
                        content={<div>
                            {count === 0 && <p>{t('dialogs.deviceCheck.nothing')}</p>}
+                           {problem && <>
+                               <p>{t('dialogs.deviceCheck.indexProblem.' + problem)}</p>
+                               <p><strong>{t('dialogs.deviceCheck.indexProblem.advice')}</strong></p>
+                           </>}
+                           {check.incomplete.length > 0 && <>
+                               <p>{t('dialogs.deviceCheck.incomplete')}</p>
+                               <ul className="list-unstyled device-check-list">
+                                   {check.incomplete.map(pack => <li key={pack.uuid}>
+                                       <span>{pack.title || pack.uuid} (<code>{pack.folderName}</code>)</span>
+                                       <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={this.onSetAside(pack.folderName)}>
+                                           {t('dialogs.deviceCheck.setAside')}
+                                       </button>
+                                   </li>)}
+                               </ul>
+                           </>}
                            {check.leftovers.length > 0 && <>
                                <p>{t('dialogs.deviceCheck.leftovers')}</p>
                                <ul className="list-unstyled device-check-list">
@@ -99,7 +124,7 @@ class DeviceCheck extends React.Component {
                                            <strong>{t(leftover.index ? 'dialogs.deviceCheck.index' : 'dialogs.deviceCheck.folder')}</strong>
                                            {' '}<code>{leftover.name}</code> ({formatSize(leftover.size, this.props.i18n.language)})
                                        </span>
-                                       <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={this.onSetAside(leftover)}>
+                                       <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={this.onSetAside(leftover.name)}>
                                            {t('dialogs.deviceCheck.setAside')}
                                        </button>
                                    </li>)}

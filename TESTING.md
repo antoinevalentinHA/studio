@@ -104,8 +104,11 @@ counts.
 | Write path: index rewrite, upload ordering, retry, delete ordering, free-space estimate | `WritePathCharacterizationTest` | mostly characterization, a few converted specifications — W5 (retry) and parts of W3 and W7 are now specifications; runs on the runner's temporary directory, NTFS on Windows; 5 cases Windows-only |
 | A pre-existing `.content/<pack>` is refused, never merged into | `UploadDestinationOwnershipTest` | **specifications** — the general ownership rule, on a folder planted by hand |
 | What a failed transfer leaves behind, in both directions | `FailedTransferCleanupTest` | **specifications** — the operation removes the folder it created itself, and only that one; one symbolic-link case is skipped on Windows |
+| What a transfer may not do: succeed with an incomplete pack, list content that was not flushed, act on another card than the one it started on | `TransferIntegrityTest` | **specifications**, on an ordinary folder — what a FAT32 card does when power goes is out of reach; the device swap needs `mkfifo`, so it is skipped on Windows |
+| Following a transfer to its end, whatever happens to the connection | `src/services/transfer.test.js` | **specifications** |
 | Folders under `.content` that `.pi` does not reference | `UnreferencedPackFolderTest` | **specifications** — read-only: reporting one must leave the index, the folders and the listing untouched, and says nothing about where they came from |
 | The check of a device, and moving a leftover onto the computer | `PartitionCheckTest` | **specifications** — copied, compared, then removed; only what the check finds, never a pack in use nor a transfer in progress |
+| What the page offers when the index and the content disagree, and when the index itself is damaged | `src/components/DeviceCheck.test.js` | **specifications** |
 | Same, on FAT32, plus what a pack costs in allocated space | `Fat32WritePathCharacterizationTest` | opt-in, see below |
 | What the free-space precheck must count | `PackTransferSizeEstimatorTest` | **specifications** — a conservative bound on logical bytes, explicitly not on allocated space |
 | `.pi.new` ownership, exclusive creation, cleanup | `PackIndexTemporaryFileTest` | **specifications** |

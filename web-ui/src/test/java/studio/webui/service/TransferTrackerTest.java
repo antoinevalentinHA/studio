@@ -70,6 +70,31 @@ class TransferTrackerTest {
     }
 
     @Test
+    @DisplayName("every open page is told, not only one of them")
+    void severalPages() throws Exception {
+        String id = transfers.start();
+        CompletableFuture<Object> first = new CompletableFuture<>();
+        CompletableFuture<Object> second = new CompletableFuture<>();
+        vertx.eventBus().consumer("storyteller.transfer." + id + ".done", m -> first.complete(m.body()));
+        vertx.eventBus().consumer("storyteller.transfer." + id + ".done", m -> second.complete(m.body()));
+
+        transfers.done(id, null);
+
+        first.get(5, TimeUnit.SECONDS);
+        second.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("a transfer that is still running is told apart from one nothing is known about")
+    void known() {
+        String id = transfers.start();
+        assertTrue(transfers.state(id).getBoolean("known"));
+        transfers.done(id, null);
+        assertTrue(transfers.state(id).getBoolean("known"));
+        assertFalse(transfers.state("of a previous run").getBoolean("known"));
+    }
+
+    @Test
     @DisplayName("a success carries no reason")
     void success() {
         String id = transfers.start();
