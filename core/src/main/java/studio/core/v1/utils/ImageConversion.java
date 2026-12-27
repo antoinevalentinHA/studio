@@ -26,6 +26,9 @@ public class ImageConversion {
     private static final String BITMAP_FORMAT = "BMP";
     private static final String PNG_FORMAT = "PNG";
 
+    private static final int SCREEN_WIDTH = 320;
+    private static final int SCREEN_HEIGHT = 240;
+
     private static final String BITMAP_RLE4_COMPRESSION = "BI_RLE4";
 
     public static byte[] anyToBitmap(byte[] data) throws IOException {
@@ -37,7 +40,7 @@ public class ImageConversion {
     }
 
     public static byte[] convertImage(byte[] data, String format) throws IOException {
-        BufferedImage inputImage = ImageIO.read(new ByteArrayInputStream(data));
+        BufferedImage inputImage = readImage(data);
         // Redraw image to remove potential alpha channel
         BufferedImage redrawn = redrawImage(inputImage);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -59,7 +62,53 @@ public class ImageConversion {
     }
 
     public static byte[] anyToRLECompressedBitmap(byte[] data) throws IOException {
-        BufferedImage inputImage = ImageIO.read(new ByteArrayInputStream(data));
+        return anyToRLECompressedBitmap(readImage(data));
+    }
+
+    /**
+     * The image the FS format requires: 320x240, 16 colors, RLE4.
+     *
+     * <p>An image of any other size is scaled to fit, keeping its proportions, on the black
+     * background of the screen. {@code FsStoryPackWriter} refuses it otherwise, and the whole pack
+     * with it.
+     */
+    public static byte[] anyToDeviceBitmap(byte[] data) throws IOException {
+        return anyToRLECompressedBitmap(fitToScreen(readImage(data)));
+    }
+
+    /** Whether these bytes already are what {@link #anyToDeviceBitmap} produces. */
+    public static boolean isDeviceBitmap(byte[] data) {
+        return Rle4Bitmap.isRle4(data)
+                && Rle4Bitmap.width(data) == SCREEN_WIDTH && Rle4Bitmap.height(data) == SCREEN_HEIGHT;
+    }
+
+    private static BufferedImage readImage(byte[] data) throws IOException {
+        if (Rle4Bitmap.isRle4(data)) {
+            return Rle4Bitmap.decode(data);
+        }
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(data));
+        if (image == null) {
+            throw new IOException("Not an image, or not in a supported format (PNG, JPEG or BMP)");
+        }
+        return image;
+    }
+
+    private static BufferedImage fitToScreen(BufferedImage image) {
+        if (image.getWidth() == SCREEN_WIDTH && image.getHeight() == SCREEN_HEIGHT) {
+            return image;
+        }
+        double ratio = Math.min((double) SCREEN_WIDTH / image.getWidth(), (double) SCREEN_HEIGHT / image.getHeight());
+        int width = Math.max(1, (int) Math.round(image.getWidth() * ratio));
+        int height = Math.max(1, (int) Math.round(image.getHeight() * ratio));
+        BufferedImage fitted = new BufferedImage(SCREEN_WIDTH, SCREEN_HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2d = fitted.createGraphics();
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2d.drawImage(image, (SCREEN_WIDTH - width) / 2, (SCREEN_HEIGHT - height) / 2, width, height, null);
+        g2d.dispose();
+        return fitted;
+    }
+
+    private static byte[] anyToRLECompressedBitmap(BufferedImage inputImage) throws IOException {
         // Redraw image to remove potential alpha channel, and to used indexed colors
         BufferedImage redrawn = redrawIndexedImage(inputImage);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -92,7 +141,7 @@ public class ImageConversion {
             // Handle absolute mode
             if (b1 == 0x00 && (b2 & 0xff) > 0x02) {
                 int length = b2 & 0xff;
-                byte lengthInBytes = (byte) Math.ceil(length / 2.0);
+                int lengthInBytes = (length + 1) / 2;
                 // Copy pixels
                 for (int i=0; i<lengthInBytes; i++) {
                     baos.write(bb.get());

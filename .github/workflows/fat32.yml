@@ -1,0 +1,78 @@
+name: FAT32
+
+# The driver tests that only mean something on the filesystem a device uses. Kept apart from CI: it
+# depends on creating a virtual disk, and a failure of that must not be taken for a failure of the
+# change under review.
+on:
+  pull_request:
+    paths:
+      - 'driver/**'
+      - '.github/workflows/fat32.yml'
+  push:
+    branches: [ master ]
+    paths:
+      - 'driver/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fat32:
+    name: Driver tests on FAT32 (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - name: Create a FAT32 volume
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'fat32.vhd'
+          @"
+          create vdisk file="$vhd" maximum=1024 type=expandable
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=fat32 quick label=STUDIO
+          assign letter=W
+          "@ | Set-Content -Encoding ascii fat32.txt
+          diskpart /s fat32.txt
+          Remove-Item fat32.txt
+          $fs = (Get-Volume -DriveLetter W).FileSystem
+          if ($fs -ne 'FAT32') { throw "W: is '$fs', not FAT32" }
+
+      - name: Test the driver on it
+        shell: bash
+        run: mvn -B -pl driver -am test "-Dstudio.test.fat32.root=W:/"
+
+      # A test class that does not find its volume skips itself: without this, a job that tested
+      # nothing would be green.
+      - name: Check that the FAT32 tests ran
+        shell: bash
+        run: |
+          for class in Fat32WritePathCharacterizationTest Fat32AtomicMoveCharacterizationTest FilesWalkResourceLeakTest; do
+            grep -lE '<testsuite [^>]*tests="[1-9][0-9]*"' driver/target/surefire-reports/TEST-*"$class"*.xml > /dev/null
+            if grep -hE '<skipped' driver/target/surefire-reports/TEST-*"$class"*.xml; then
+              echo "::error::Some tests of $class were skipped"; exit 1
+            fi
+            echo "$class ran"
+          done
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports-fat32
+          path: '**/target/surefire-reports/**'
+          if-no-files-found: ignore
+          retention-days: 7

@@ -79,8 +79,34 @@ Nothing here touches a device. Fixtures are synthesised in code; no device data 
 | Java, with `-Dstudio.test.fat32.root=<volume>` | last measured at **172** before the C6d-5 additions; not re-measured since, because it needs the volume mounted |
 | JavaScript | **57** |
 
+The `agent` module is untested. It is a Java
+agent (`-javaagent`) that instruments the official Luniistore application with Byte Buddy —
+`HttpURLConnection` and one of Luniistore's own DTO classes — to let it show unofficial packs. Its
+behaviour only exists inside a process this project does not ship, against classes whose names and
+shapes belong to a third party. A test would either mock those classes into meaninglessness or
+require the Luniistore installed; neither establishes anything. Nobody checks it by hand either, so
+whether it still works against the current Luniistore is not known.
+
 On Linux the Java totals are the same with a higher skip count, because the Windows-only cases are
 skipped rather than absent.
+
+## Coverage measurement
+
+JaCoCo runs during `mvn test` and writes one report per module under `target/site/jacoco/`
+(`index.html` for reading, `jacoco.csv` for scripting); CI uploads them as the `jacoco-reports-<os>`
+artifact. There is no threshold. The first measurement, Linux, standard suite, no FAT32 volume:
+
+| Module | Lines covered |
+| --- | --- |
+| `core` | 31 % |
+| `driver` | 46 % |
+| `metadata` | 31 % |
+| `web-ui` | 40 % |
+| `agent` | — (no tests, see above) |
+
+These are low and uneven, which is what the counts above could not show. The FAT32 suite and the
+Windows-only cases add to `driver` on the platforms that run them. The numbers are here to be
+compared against, not to be met.
 
 ## Coverage map
 
@@ -94,6 +120,8 @@ counts.
 | What a raw binary pack keeps across a write and a read back, and what it does not | `BinaryPackRoundTripTest` | `core` module; specifications and characterization together. The `KNOWN GAP` cases are the pack uuid, asset names, sector padding, and an option pointing at the first stage node |
 | The same for the archive format, where the two differ | `ArchivePackRoundTripTest` | `core` module; asset bytes and option lists survive here but the pack uuid does not, for the same reason |
 | The same for the FS format — the one that goes onto the card | `FsPackRoundTripTest` | `core` module; specifications and characterization together. Assets are made with the project's own converters, since the writer refuses anything but a 320×240 RLE bitmap and a mono MP3. The `KNOWN GAP` cases are the pack uuid (the writer names the folder by its last eight hex digits and the reader takes the folder name), the node uuids (no room in the 44-byte record; invented on read) and a missing audio (a silent placeholder comes back). Also pins the on-disk layout verified against a device in `FORMATS.md` §5–6 |
+| FS bitmaps: written, read back, fitted to the screen | `ImageConversionTest` | `core` module; **specifications** — pixel for pixel. The decoder was checked once against ffmpeg's |
+| What the client is told about a conversion, and a library on another drive | `LibraryConversionRouteTest` | `web-ui` module; **specifications** — real HTTP server. The other-drive case needs `/dev/shm` and is skipped elsewhere |
 | Packs synthesised in code for both of the above | `PackFixtures` | `core` module; support only, asserts nothing. No device data, no third-party content |
 | The XXTEA round trip, its boundaries, and a fixed vector | `XXTEACipherTest` | `core` module; **specifications** — every ciphered device transfer goes through this and nothing exercised it. One `KNOWN GAP`: a one-word block passes through in clear |
 | UUID → `.content` folder name | `PackFolderNamingCharacterizationTest` | includes the driver/core duplication cross-check |
@@ -137,6 +165,9 @@ Web UI (`web-ui/javascript`, run by yarn):
 | --- | --- | --- |
 | Event bus channel: subscribe while closed, reconnect, no duplicate handlers | `src/services/eventBusChannel.test.js` | drives the real `vertx3-eventbus-client` over a fake SockJS transport |
 | Transfer tracking: a lost channel is not a failed transfer | `src/actions/addFromLibrary.test.js` | |
+| Editor: what an archive holds, what is read back, both samples through a round trip | `src/utils/archive.test.js` | **characterization**; thirteen recorded defects in the three editor files say KNOWN GAP |
+| Editor: which links a diagram accepts, removals, copies, and the preview walking through it | `src/components/diagram/models/models.test.js` | **characterization** |
+| Editor: metadata, tray, verification, copy, save, a stage and its assets | `src/components/diagram/PackEditor.test.js` | **characterization** — the real diagram library in jsdom, without layout: dragging a link is not covered |
 | Which artefact a drop sends to the device, when the user is asked, and what a provenance verdict may change | `src/utils/packs.test.js` | the decisions are pure functions; the component is not rendered, so the wiring itself is covered by the Java side |
 
 ## Windows filesystem findings
