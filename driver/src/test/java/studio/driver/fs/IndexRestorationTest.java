@@ -160,6 +160,19 @@ class IndexRestorationTest {
     }
 
     @Test
+    @DisplayName("both work for a device known by its partition only, without USB")
+    void withoutUsb() throws Exception {
+        DriverTestSupport.setDriverField(driver, "device", null);
+        Files.write(card.resolve(".pi"), new byte[0]);
+
+        assertEquals(3, driver.restoreIndex(folder.resolve("recovered")).join());
+        Files.write(card.resolve(".pi"), index(B, C));
+        driver.putBack(driver.computePackFolderName(A.toString())).join();
+
+        assertArrayEquals(index(B, C, A), Files.readAllBytes(card.resolve(".pi")));
+    }
+
+    @Test
     @DisplayName("a pack another tool dropped from the list can be put back, after the others")
     void putBack() throws IOException {
         Files.write(card.resolve(".pi"), index(B, C));
