@@ -15,6 +15,7 @@ import StoryNodeModel from "../models/StoryNodeModel";
 import {setViewerAction, setViewerDiagram, setViewerStage, showViewer} from "../../../actions";
 import EditableText from "./composites/EditableText";
 import StudioPortWidget from "./StudioPortWidget";
+import {asButton} from "./composites/asButton";
 
 
 class StoryNodeWidget extends React.Component {
@@ -149,7 +150,7 @@ class StoryNodeWidget extends React.Component {
     render() {
         const { t } = this.props;
         return (
-            <div className={`studio-node user-friendly-node story-node ${this.props.selected && 'selected'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
+            <div role="group" aria-label={this.props.node.getName()} className={`studio-node user-friendly-node story-node ${this.props.selected && 'selected'} ${this.props.viewer.stage === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
                 <div className="node-header">
                     <span className="dropzone glyphicon glyphicon-headphones" title={t('editor.tray.story')}/>
                 </div>
@@ -158,7 +159,7 @@ class StoryNodeWidget extends React.Component {
                         <div className="ellipsis">
                             <EditableText value={this.props.node.getName()} onChange={this.editName} engine={this.props.diagramEngine}/>
                         </div>
-                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} title={t('editor.diagram.stage.preview')} onClick={this.openViewer}>
+                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} {...asButton(t('editor.diagram.stage.preview'), {disabled: !this.isPreviewable()})} onClick={this.openViewer}>
                             <span className="glyphicon glyphicon-eye-open"/>
                         </div>
                     </div>
@@ -171,17 +172,17 @@ class StoryNodeWidget extends React.Component {
                                      onClick={this.showAudioFileSelector}
                                      onDrop={this.onDropAudio}
                                      onDragOver={event => { event.preventDefault(); }}>
-                                    {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music"/>}
+                                    {!this.props.node.getAudio() && <span className="dropzone glyphicon glyphicon-music" {...asButton(t('editor.diagram.stage.audio'))}/>}
                                     {this.props.node.getAudio() && <>
-                                        <div className="delete" title={t('editor.diagram.stage.resetAudio')} onClick={this.resetAudio}/>
-                                        <span className="dropzone glyphicon glyphicon-play"/>
+                                        <div className="delete" {...asButton(t('editor.diagram.stage.resetAudio'))} onClick={this.resetAudio}/>
+                                        <span className="dropzone glyphicon glyphicon-play" {...asButton(t('editor.diagram.stage.audio'))}/>
                                     </>}
                                 </div>
                             </div>
                             <div className="options">
-                                <span title={t('editor.diagram.story.options.customok')} className={'btn btn-xs glyphicon glyphicon-play' + (this.props.node.customOkTransition ? ' active' : '')} onClick={this.toggleCustomOkTransition}/>
-                                {!this.props.node.disableHome &&<span title={t('editor.diagram.story.options.customhome')} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.customHomeTransition ? ' active' : '')} onClick={this.toggleCustomHomeTransition}/>}
-                                <span title={t('editor.diagram.story.options.disablehome')} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.disableHome ? ' active' : '')}
+                                <span {...asButton(t('editor.diagram.story.options.customok'), {pressed: this.props.node.customOkTransition})} className={'btn btn-xs glyphicon glyphicon-play' + (this.props.node.customOkTransition ? ' active' : '')} onClick={this.toggleCustomOkTransition}/>
+                                {!this.props.node.disableHome &&<span {...asButton(t('editor.diagram.story.options.customhome'), {pressed: this.props.node.customHomeTransition})} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.customHomeTransition ? ' active' : '')} onClick={this.toggleCustomHomeTransition}/>}
+                                <span {...asButton(t('editor.diagram.story.options.disablehome'), {pressed: this.props.node.disableHome})} className={'btn btn-xs glyphicon glyphicon-home' + (this.props.node.disableHome ? ' active' : '')}
                                       style={{textDecorationLine: 'line-through', textDecorationColor: 'red', textDecorationStyle: 'double', textDecorationThickness: '3px'}} onClick={this.toggleDisableHome}/>
                             </div>
                         </div>

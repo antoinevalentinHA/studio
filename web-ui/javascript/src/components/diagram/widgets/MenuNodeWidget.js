@@ -15,6 +15,7 @@ import MenuNodeModel from "../models/MenuNodeModel";
 import {setViewerAction, setViewerDiagram, setViewerStage, showViewer} from "../../../actions";
 import EditableText from "./composites/EditableText";
 import StudioPortWidget from "./StudioPortWidget";
+import {asButton} from "./composites/asButton";
 
 
 class MenuNodeWidget extends React.Component {
@@ -292,7 +293,7 @@ class MenuNodeWidget extends React.Component {
     render() {
         const { t } = this.props;
         return (
-            <div className={`studio-node user-friendly-node menu-node ${this.props.selected && 'selected'} ${this.props.viewer.stage && this.props.viewer.stage.parentNode && this.props.viewer.stage.parentNode === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
+            <div role="group" aria-label={this.props.node.getName()} className={`studio-node user-friendly-node menu-node ${this.props.selected && 'selected'} ${this.props.viewer.stage && this.props.viewer.stage.parentNode && this.props.viewer.stage.parentNode === this.props.node && 'playing'} ${this.getNodeErrors() && 'error'}`} title={this.getNodeErrorsTitle()}>
                 <div className="node-header">
                     <span className="dropzone glyphicon glyphicon-question-sign" title={t('editor.tray.menu')}/>
                 </div>
@@ -301,7 +302,7 @@ class MenuNodeWidget extends React.Component {
                         <div className="ellipsis">
                             <EditableText value={this.props.node.getName()} onChange={this.editName} engine={this.props.diagramEngine}/>
                         </div>
-                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} title={t('editor.diagram.stage.preview')} onClick={this.openViewer}>
+                        <div className={`preview ${!this.isPreviewable() ? 'disabled' : ''}`} {...asButton(t('editor.diagram.stage.preview'), {disabled: !this.isPreviewable()})} onClick={this.openViewer}>
                             <span className="glyphicon glyphicon-eye-open"/>
                         </div>
                     </div>
@@ -315,10 +316,10 @@ class MenuNodeWidget extends React.Component {
                                      onClick={this.showQuestionAudioFileSelector}
                                      onDrop={this.onDropQuestionAudio}
                                      onDragOver={event => { event.preventDefault(); }}>
-                                    {!this.props.node.getQuestionAudio() && <span className="dropzone glyphicon glyphicon-music"/>}
+                                    {!this.props.node.getQuestionAudio() && <span className="dropzone glyphicon glyphicon-music" {...asButton(t('editor.diagram.stage.audio'))}/>}
                                     {this.props.node.getQuestionAudio() && <>
-                                        <div className="delete" title={t('editor.diagram.stage.resetAudio')} onClick={this.resetQuestionAudio}/>
-                                        <span className="dropzone glyphicon glyphicon-play"/>
+                                        <div className="delete" {...asButton(t('editor.diagram.stage.resetAudio'))} onClick={this.resetQuestionAudio}/>
+                                        <span className="dropzone glyphicon glyphicon-play" {...asButton(t('editor.diagram.stage.audio'))}/>
                                     </>}
                                 </div>
                             </div>
@@ -326,12 +327,12 @@ class MenuNodeWidget extends React.Component {
                         <div className={`options ${this.props.viewer.stage && this.props.viewer.stage.parentNode && this.props.viewer.stage.parentNode === this.props.node && this.props.viewer.action.node === this.props.node && 'playing'}`}>
                             <p>{t('editor.diagram.menu.options')}</p>
                             <div>
-                                <span className={`btn btn-xs glyphicon glyphicon-minus ${this.props.node.optionsStages.length <= 1 ? 'disabled' : ''}`} onClick={this.removeOption} title={t('editor.diagram.menu.removeLastOption')} />
-                                <span className='btn btn-xs glyphicon glyphicon-plus' onClick={this.addOption} title={t('editor.diagram.menu.addOption')} />
+                                <span className={`btn btn-xs glyphicon glyphicon-minus ${this.props.node.optionsStages.length <= 1 ? 'disabled' : ''}`} onClick={this.removeOption} {...asButton(t('editor.diagram.menu.removeLastOption'), {disabled: this.props.node.optionsStages.length <= 1})} />
+                                <span className='btn btn-xs glyphicon glyphicon-plus' onClick={this.addOption} {...asButton(t('editor.diagram.menu.addOption'))} />
                             </div>
                             {this.props.node.optionsStages.map((option, idx) =>
                                 <div key={`menu-option-${idx}`} className={`option ${this.props.viewer.action.node === this.props.node && this.props.viewer.action.index === idx && 'playing'} ${this.getNodeError('assets_'+idx) ? 'error' : ''}`}>
-                                    <div className={`delete ${this.props.node.optionsStages.length <= 1 ? 'disabled' : ''}`} title={t('editor.diagram.menu.removeOption')} onClick={this.removeSpecificOption(idx)}/>
+                                    <div className={`delete ${this.props.node.optionsStages.length <= 1 ? 'disabled' : ''}`} {...asButton(t('editor.diagram.menu.removeOption'), {disabled: this.props.node.optionsStages.length <= 1})} onClick={this.removeSpecificOption(idx)}/>
                                     <div className="policy">
                                         <input type="radio" value={`menu-option-${idx}`} checked={this.props.node.getDefaultOption() === idx} onChange={this.editDefaultOption(idx)} title={t('editor.diagram.menu.defaultOption')}/>
                                     </div>
@@ -347,10 +348,10 @@ class MenuNodeWidget extends React.Component {
                                                      onClick={this.showOptionImageFileSelector(idx)}
                                                      onDrop={this.onDropOptionImage(idx)}
                                                      onDragOver={event => { event.preventDefault(); }}>
-                                                    {!this.props.node.getOptionImage(idx) && <span className="dropzone glyphicon glyphicon-picture"/>}
+                                                    {!this.props.node.getOptionImage(idx) && <span className="dropzone glyphicon glyphicon-picture" {...asButton(t('editor.diagram.stage.image'))}/>}
                                                     {this.props.node.getOptionImage(idx) && <>
-                                                        <div className="delete" title={t('editor.diagram.stage.resetImage')} onClick={this.resetOptionImage(idx)}/>
-                                                        <img src={this.props.node.getOptionImage(idx)} alt="" className="dropzone"/>
+                                                        <div className="delete" {...asButton(t('editor.diagram.stage.resetImage'))} onClick={this.resetOptionImage(idx)}/>
+                                                        <img src={this.props.node.getOptionImage(idx)} className="dropzone" alt={t('editor.diagram.stage.image')} {...asButton(t('editor.diagram.stage.image'))}/>
                                                     </>}
                                                 </div>
                                             </div>
@@ -361,10 +362,10 @@ class MenuNodeWidget extends React.Component {
                                                      onClick={this.showOptionAudioFileSelector(idx)}
                                                      onDrop={this.onDropOptionAudio(idx)}
                                                      onDragOver={event => { event.preventDefault(); }}>
-                                                    {!this.props.node.getOptionAudio(idx) && <span className="dropzone glyphicon glyphicon-music"/>}
+                                                    {!this.props.node.getOptionAudio(idx) && <span className="dropzone glyphicon glyphicon-music" {...asButton(t('editor.diagram.stage.audio'))}/>}
                                                     {this.props.node.getOptionAudio(idx) && <>
-                                                        <div className="delete" title={t('editor.diagram.stage.resetAudio')} onClick={this.resetOptionAudio(idx)}/>
-                                                        <span className="dropzone glyphicon glyphicon-play"/>
+                                                        <div className="delete" {...asButton(t('editor.diagram.stage.resetAudio'))} onClick={this.resetOptionAudio(idx)}/>
+                                                        <span className="dropzone glyphicon glyphicon-play" {...asButton(t('editor.diagram.stage.audio'))}/>
                                                     </>}
                                                 </div>
                                             </div>
