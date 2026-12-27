@@ -283,15 +283,15 @@ export function readFromArchive(file) {
                         // Add 'ok' and 'home' transitions if they do not point to the 'first useful node' (default behaviour)
                         let coverNode = json.stageNodes.filter(node => node.squareOne)
                             .concat(Object.values(virtualNodes).filter(grp => grp[0].type.startsWith('cover')).map(grp => grp[0]))[0];
-                        let firstUsefulNodeUuid = coverNode.okTransition.actionNode;
-                        if (storyVirtualStage.okTransition.actionNode !== firstUsefulNodeUuid) {
+                        let isCustom = transition => transition && !isSameTransition(transition, coverNode && coverNode.okTransition);
+                        if (isCustom(storyVirtualStage.okTransition)) {
                             // Enable custom OK transition to create OK port
                             storyNode.setCustomOkTransition(true);
                             // Create link
                             links.push(storyNode.okPort.link(getTransitionTargetNode(storyVirtualStage.okTransition, actionNodes, simplifiedNodes)));
                         }
                         // Home transition may be disabled
-                        if (!storyNode.disableHome && storyVirtualStage.homeTransition.actionNode !== firstUsefulNodeUuid) {
+                        if (!storyNode.disableHome && isCustom(storyVirtualStage.homeTransition)) {
                             // Enable custom Home transition to create Home port
                             storyNode.setCustomHomeTransition(true);
                             // Create link
@@ -353,7 +353,8 @@ export function readFromArchive(file) {
             });
 
         }, e => {
-            console.log("Error reading " + file.name + ": " + e.message)
+            console.log("Error reading " + file.name + ": " + e.message);
+            throw e;
         });
 
 }
@@ -378,6 +379,11 @@ function dataUrlPrefix(assetFileName) {
         default:
             return 'data:application/octet-stream;base64,';
     }
+}
+
+/** The option matters as much as the action: a story may lead to another entry of the first menu. */
+function isSameTransition(transition, other) {
+    return !!other && transition.actionNode === other.actionNode && transition.optionIndex === other.optionIndex;
 }
 
 function getTransitionTargetNode(transition, actionNodes, simplifiedNodes) {
