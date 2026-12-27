@@ -30,15 +30,19 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +56,12 @@ public class LibraryService {
     public static final String LOCAL_LIBRARY_PATH = "/.studio/library/";
     public static final String TMP_DIR_PROP = "studio.tmpdir";
     public static final String TMP_DIR_PATH = "/.studio/tmp/";
+    /** A copy that has not ended, or that a crash cut short. Never a pack. */
+    static final String PARTIAL_COPY_PREFIX = ".copying-";
 
     private final Logger LOGGER = LoggerFactory.getLogger(LibraryService.class);
+    private static final int REPLACE_ATTEMPTS = 5;
+    private static final long REPLACE_RETRY_MS = 200;
 
     private final DatabaseMetadataService databaseMetadataService;
 
@@ -141,6 +149,7 @@ public class LibraryService {
             return new JsonArray();
         } else {
             // First, refresh unofficial database with metadata from archive packs
+            List<DatabasePackMetadata> refreshed = new ArrayList<>();
             try (Stream<Path> paths = Files.walk(Paths.get(libraryPath()), 1)) {
                 paths
                         .filter(Files::isRegularFile)
@@ -155,18 +164,16 @@ public class LibraryService {
                             List<LibraryPack> packs = entry.getValue();
                             packs.sort((a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
                             LOGGER.debug("Refreshing metadata for pack `" + entry.getKey() + "` from file `" + packs.get(0).getPath() + "`");
-                            this.readPackFile(packs.get(0).getPath()).ifPresent(
-                                    meta -> databaseMetadataService.refreshUnofficialMetadata(
-                                            new DatabasePackMetadata(
-                                                    meta.getMetadata().getUuid(),
-                                                    meta.getMetadata().getTitle(),
-                                                    meta.getMetadata().getDescription(),
-                                                    Optional.ofNullable(meta.getMetadata().getThumbnail()).map(thumb -> "data:image/png;base64," + Base64.getEncoder().encodeToString(thumb)).orElse(null),
-                                                    false
-                                            )
-                                    )
-                            );
+                            StoryPackMetadata meta = packs.get(0).getMetadata();
+                            refreshed.add(new DatabasePackMetadata(
+                                    meta.getUuid(),
+                                    meta.getTitle(),
+                                    meta.getDescription(),
+                                    Optional.ofNullable(meta.getThumbnail()).map(thumb -> "data:image/png;base64," + Base64.getEncoder().encodeToString(thumb)).orElse(null),
+                                    false
+                            ));
                         });
+                databaseMetadataService.refreshUnofficialMetadata(refreshed);
             } catch (IOException e) {
                 LOGGER.error("Failed to read packs from local library", e);
                 throw new RuntimeException(e);
@@ -177,6 +184,7 @@ public class LibraryService {
                 return new JsonArray(
                         paths
                                 .filter(path -> !path.equals(Paths.get(libraryPath())))
+                                .filter(path -> !path.getFileName().toString().startsWith(PARTIAL_COPY_PREFIX))
                                 .map(this::readPackFileCached)
                                 .filter(Optional::isPresent)
                                 .map(Optional::get)
@@ -268,13 +276,14 @@ public class LibraryService {
     private Optional<Path> convert(String packPath, String sourceLabel, String targetLabel,
                                    String extension, String provenanceKind,
                                    PackReader reader, AssetTransform transform, PackWriter writer) {
+        Path tmp = null;
         try {
             // Observed before the conversion reads it; observed again afterwards, and
             // recorded only if the two agree. See recordProvenance.
             Optional<String> sourceBefore = sourceIdentity(packPath);
 
             boolean producesFolder = extension == null;
-            Path tmp = producesFolder ? createTempDirectory(packPath) : createTempFile(packPath, extension);
+            tmp = producesFolder ? createTempDirectory("pack") : createTempFile("pack", extension);
             LOGGER.info("Pack is in " + sourceLabel + " format. Converting to " + targetLabel
                     + " format and storing in temporary " + (producesFolder ? "folder: " : "file: ")
                     + tmp.toAbsolutePath());
@@ -291,7 +300,7 @@ public class LibraryService {
                     + System.currentTimeMillis() + (producesFolder ? "" : extension);
             Path destinationPath = requireLibraryEntry(destinationName);
             LOGGER.info("Moving " + targetLabel + " format pack into local library: " + destinationPath);
-            Files.move(produced, destinationPath);
+            moveIntoLibrary(produced, destinationPath);
             recordProvenance(packPath, sourceBefore, destinationPath, provenanceKind);
 
             return Optional.of(Paths.get(destinationName));
@@ -299,6 +308,44 @@ public class LibraryService {
             String message = "Failed to convert " + sourceLabel + " format pack to " + targetLabel + " format";
             LOGGER.error(message, e);
             throw new RuntimeException(message, e);
+        } finally {
+            // Left behind by a failure, and by every conversion to a folder, whose writer creates
+            // the pack inside the temporary directory
+            if (tmp != null) {
+                FileUtils.deleteQuietly(tmp.toFile());
+            }
+        }
+    }
+
+    /**
+     * Moves a finished file or folder to its place in the library.
+     *
+     * <p>The library may be on another drive than the temporary folder, and a folder cannot be
+     * renamed from one to the other: it has to be copied. Whatever a failed copy leaves is removed,
+     * since this is what created it.
+     */
+    private static void moveIntoLibrary(Path produced, Path destination) throws IOException {
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            throw new FileAlreadyExistsException(destination.toString());
+        }
+        try {
+            Files.move(produced, destination);
+        } catch (IOException e) {
+            if (!Files.isDirectory(produced)) {
+                throw e;
+            }
+            copyIntoLibrary(produced, destination);
+        }
+    }
+
+    private static void copyIntoLibrary(Path produced, Path destination) throws IOException {
+        // Under a name the listing skips until it is whole: a pack cut short looks like any other
+        Path partial = destination.resolveSibling(PARTIAL_COPY_PREFIX + destination.getFileName());
+        try {
+            FileUtils.copyDirectory(produced.toFile(), partial.toFile());
+            Files.move(partial, destination);
+        } finally {
+            FileUtils.deleteQuietly(partial.toFile());
         }
     }
 
@@ -631,20 +678,56 @@ public class LibraryService {
                 // Refused before anything is deleted, moved or created.
                 return false;
             }
-            File dest = destination.get().toFile();
-            if (dest.exists()) {
-                boolean deleted = dest.delete();
-                // Handle failure
-                if (!deleted) {
-                    return false;
-                }
+            Path dest = destination.get();
+            if (Files.isDirectory(dest)) {
+                // A pack that is a folder is not replaced by a file
+                return false;
             }
-            FileUtils.moveFile(src, dest);
+            // Brought next to the pack it may replace, under a name the library does not list, and only
+            // then put in its place: a full disk must not cost the user the version they had
+            Path incoming = dest.resolveSibling(dest.getFileName() + ".part");
+            Files.deleteIfExists(incoming);
+            try {
+                FileUtils.moveFile(src, incoming.toFile());
+                putInPlace(incoming, dest);
+            } finally {
+                Files.deleteIfExists(incoming);
+            }
             return true;
         } catch (IOException e) {
             LOGGER.error("Failed to add pack to local library", e);
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * In one step. Without {@code ATOMIC_MOVE}, Java deletes the pack that is there and only then renames
+     * the new one, so that a refusal in between would cost both. On Windows, a program that has either
+     * file open is enough for a refusal, such as an antivirus: they let go within moments.
+     */
+    private void putInPlace(Path incoming, Path dest) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                replace(incoming, dest);
+                return;
+            } catch (FileSystemException refused) {
+                if (attempt == REPLACE_ATTEMPTS) {
+                    throw refused;
+                }
+                LOGGER.debug("The library refuses the new pack, trying again: " + refused.getMessage());
+                try {
+                    Thread.sleep(REPLACE_RETRY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw refused;
+                }
+            }
+        }
+    }
+
+    /** Package-private: a test makes it fail. */
+    void replace(Path incoming, Path dest) throws IOException {
+        Files.move(incoming, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     public boolean deletePack(String packPath) {

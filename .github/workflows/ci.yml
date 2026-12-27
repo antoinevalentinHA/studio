@@ -46,6 +46,14 @@ jobs:
         shell: bash
         run: mvn -B -Dskip.installnodeyarn=true -Dskip.yarn=true test
 
+      # The suites start the application from its classes; only this runs the launcher scripts and the
+      # archive a user downloads. The frontend is left out of it, for the reason given above.
+      - name: Start the distribution archive
+        shell: bash
+        run: |
+          mvn -B -q -DskipTests -Dskip.installnodeyarn=true -Dskip.yarn=true package
+          .github/scripts/smoke-test-dist.sh web-ui/target/studio-web-ui-*-dist.zip
+
       # The build must never dirty a tracked file. This guards against a plugin quietly rewriting
       # something in the working tree.
       - name: Verify the build left tracked files untouched
@@ -58,6 +66,17 @@ jobs:
         with:
           name: surefire-reports-${{ matrix.os }}
           path: '**/target/surefire-reports/**'
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Coverage, measured by JaCoCo during the same test run (see the root pom). One HTML report
+      # per module; open target/site/jacoco/index.html from the artifact. Nothing fails on it.
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-reports-${{ matrix.os }}
+          path: '**/target/site/jacoco/**'
           if-no-files-found: ignore
           retention-days: 7
 

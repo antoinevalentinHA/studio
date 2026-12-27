@@ -193,6 +193,21 @@ class FsPackRoundTripTest {
     // ---------------------------------------------------------------- what survives
 
     @Test
+    @DisplayName("keeps a transition whose option is drawn at random")
+    void keepsRandomTransitions(@TempDir Path folder) throws Exception {
+        StoryPack pack = twoStagePack(false);
+        pack.getStageNodes().get(0).getOkTransition().setOptionIndex((short) -1);
+
+        StoryPack read = roundTrip(pack, folder);
+
+        // -1 is how every format of this project, and the editor, spell "at random". It used to be
+        // read as "no transition", which silently cut the story there.
+        assertNotNull(read.getStageNodes().get(0).getOkTransition());
+        assertEquals(-1, read.getStageNodes().get(0).getOkTransition().getOptionIndex());
+        assertEquals(1, read.getStageNodes().get(0).getOkTransition().getActionNode().getOptions().size());
+    }
+
+    @Test
     @DisplayName("keeps the version, the night mode marker and the stage nodes in order")
     void keepsVersionNightModeAndNodes(@TempDir Path folder) throws Exception {
         StoryPack read = roundTrip(twoStagePack(true), folder);
