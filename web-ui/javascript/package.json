@@ -13,6 +13,7 @@
     "@projectstorm/react-diagrams": "^6.0.1-beta.6",
     "@projectstorm/react-diagrams-defaults": "^6.0.1-beta.6",
     "async-mutex": "^0.2.6",
+    "bootstrap": "3.4.1",
     "closest": "^0.0.1",
     "dagre": "^0.8.4",
     "i18next": "^17.0.4",
@@ -22,7 +23,6 @@
     "lodash": "^4.17.15",
     "marked": "^1.0.0",
     "mathjs": "^6.2.5",
-    "npx": "^10.2.2",
     "pathfinding": "^0.4.18",
     "paths-js": "^0.4.10",
     "prop-types": "^15.7.2",
@@ -44,8 +44,7 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject",
-    "update-browserslist": "npx browserslist@latest --update-db"
+    "eject": "react-scripts eject"
   },
   "eslintConfig": {
     "extends": "react-app"
