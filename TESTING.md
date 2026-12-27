@@ -80,9 +80,9 @@ Nothing here touches a device. Fixtures are synthesised in code; no device data 
 
 | Suite | Tests |
 | --- | --- |
-| Java, standard | **479** on Linux, 39 skipped — the FAT32 classes, the Windows-only cases, and cases that need something the machine may not have |
+| Java, standard | **488** on Linux, 39 skipped — the FAT32 classes, the Windows-only cases, and cases that need something the machine may not have |
 | Java, driver module on FAT32 | run by the `FAT32` workflow, which fails if any of the FAT32 tests is skipped |
-| JavaScript | **206** |
+| JavaScript | **211** |
 
 The `agent` module is untested. It is a Java
 agent (`-javaagent`) that instruments the official Luniistore application with Byte Buddy —
