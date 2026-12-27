@@ -9,10 +9,11 @@ package studio.driver.fs;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -115,11 +116,24 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
      * <p>Trying again is safe: a refused move has changed nothing.
      */
     private void installWhenFree(Path temporary, Path index) throws IOException {
+        whenFree(() -> installIndex(temporary, index));
+    }
+
+    @FunctionalInterface
+    private interface Step {
+        void run() throws IOException;
+    }
+
+    private static void whenFree(Step step) throws IOException {
         for (int attempt = 1; ; attempt++) {
             try {
-                installIndex(temporary, index);
+                step.run();
                 return;
-            } catch (AccessDeniedException refused) {
+            } catch (AtomicMoveNotSupportedException | NoSuchFileException hopeless) {
+                throw hopeless;
+            } catch (FileSystemException refused) {
+                // Access denied when the index is the one in use, a sharing violation, which has no
+                // exception of its own, when it is the temporary
                 if (attempt == INSTALL_ATTEMPTS) {
                     throw refused;
                 }
@@ -141,7 +155,8 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
     private void removeOurTemporary(Path temporary, Throwable primaryFailure) {
         try {
             LOGGER.finest("Removing the temporary pack index file after a failed write");
-            deleteTemporary(temporary);
+            // Left there, it would have every later write refused
+            whenFree(() -> deleteTemporary(temporary));
         } catch (IOException | RuntimeException | Error cleanupFailure) {
             LOGGER.log(Level.WARNING, "Failed to remove the temporary pack index file " + temporary,
                     cleanupFailure);
