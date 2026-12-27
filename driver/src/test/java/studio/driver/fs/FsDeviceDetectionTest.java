@@ -234,4 +234,31 @@ class FsDeviceDetectionTest {
         assertNull(driver.getPartitionMountPoint());
         assertNull(get(driver, "awaitingPartitionFor"));
     }
+
+    @Test
+    @DisplayName("a device known by its partition alone is published, and withdrawn")
+    void partitionAlone() {
+        driver.handlePartitionMounted("/Volumes/LUNII");
+
+        assertEquals("/Volumes/LUNII", driver.getPartitionMountPoint());
+        assertEquals(1, pluggedEvents.size());
+
+        // A listener registered afterwards is told as well
+        List<String> late = new ArrayList<>();
+        driver.registerDeviceListener(new DeviceHotplugEventListener() {
+            @Override
+            public void onDevicePlugged(Device device) {
+                late.add("plugged");
+            }
+
+            @Override
+            public void onDeviceUnplugged(Device device) {
+            }
+        });
+        assertEquals(List.of("plugged"), late);
+
+        driver.handleDeviceUnplugged(null);
+        assertNull(driver.getPartitionMountPoint());
+        assertEquals(1, unpluggedEvents.size());
+    }
 }
