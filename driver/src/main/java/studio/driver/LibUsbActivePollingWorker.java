@@ -106,11 +106,14 @@ public class LibUsbActivePollingWorker implements Runnable {
             // Fire plugged / unplugged events
             if (found != null && this.device == null) {
                 LOGGER.info("Active polling found a new device. Firing event.");
-                this.device = found;
-                CompletableFuture.runAsync(() -> this.listener.onDevicePlugged(this.device));
+                Device plugged = found;
+                this.device = plugged;
+                CompletableFuture.runAsync(() -> this.listener.onDevicePlugged(plugged));
             } else if (found == null && this.device != null) {
                 LOGGER.info("Active polling lost the device. Firing event.");
-                CompletableFuture.runAsync(() -> this.listener.onDeviceUnplugged(this.device));
+                // Read now: the listener runs later, once the field has been cleared
+                Device lost = this.device;
+                CompletableFuture.runAsync(() -> this.listener.onDeviceUnplugged(lost));
                 this.device = null;
             }
         } finally {

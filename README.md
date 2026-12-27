@@ -76,9 +76,10 @@ history.
 Actively worked on, and **not finished**. What is described above is implemented and tested in the
 conditions documented in `TESTING.md`. What is still open, and known to be:
 
-- an upload that fails part-way leaves an orphan `.content` folder that nothing cleans up;
-- that orphan then makes every later upload of the same pack **refuse**, which is deliberate and
-  explained in the error — but STUdio still offers no supported way to resolve the state it leaves;
+- a folder already present under `.content` makes an upload of that pack **refuse**, which is
+  deliberate and explained in the error — but STUdio still offers no supported way to resolve it. An
+  upload that fails no longer creates such a folder: it removes the one it had made, unless the
+  device was unplugged in the meantime;
 - `deletePack` removes the index entry before the content, so a failed removal leaves the content
   behind, de-indexed;
 - the driver can list `.content` folders the index does not reference, but nothing calls it: a
