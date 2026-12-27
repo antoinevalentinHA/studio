@@ -26,6 +26,7 @@ import {
 import {movePack} from "../utils/order";
 import PackAction, {packName} from "./PackAction";
 import {AppContext} from "../AppContext";
+import DeviceCheck from "./DeviceCheck";
 import Modal from "./Modal";
 import {
     LOCAL_STORAGE_ALLOW_ENRICHED_BINARY_FORMAT
@@ -462,6 +463,7 @@ class PackLibrary extends React.Component {
                             <div className={`progress-bar ${storageStatus}`} role="progressbar" aria-label={t('library.device.used')} style={{width: storagePercentage}} aria-valuenow={this.state.device.metadata.storage.taken} aria-valuemin="0" aria-valuemax={this.state.device.metadata.storage.size}>{storagePercentage}</div>
                         </div>
                     </div>
+                    {this.state.device.metadata.driver === 'fs' && <DeviceCheck device={this.state.device}/>}
                     <div className={`device-dropzone ${this.state.dragging !== null ? 'highlighted-dropzone' : ''}`}
                          onDrop={this.onDropPackIntoDevice}
                          onDragOver={event => { event.preventDefault(); }}

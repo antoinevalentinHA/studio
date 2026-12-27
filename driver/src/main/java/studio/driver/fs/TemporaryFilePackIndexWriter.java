@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -49,7 +51,10 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
     private static final Logger LOGGER = Logger.getLogger(TemporaryFilePackIndexWriter.class.getName());
 
     /** The suffix the temporary has always carried. Unchanged: the firmware may have seen it. */
-    private static final String TEMPORARY_SUFFIX = ".new";
+    static final String TEMPORARY_SUFFIX = ".new";
+
+    static final int INSTALL_ATTEMPTS = 20;
+    private static final long INSTALL_RETRY_MS = 100;
 
     @Override
     public void write(String packIndexFilePath, List<UUID> packUUIDs) throws IOException {
@@ -72,8 +77,8 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
                     + temporary + ". It was not created by this operation, so the index write was refused"
                     + " rather than taking it over: overwriting or removing it would risk an index whose"
                     + " origin is not known, and the pack UUIDs it may hold exist nowhere else on the card."
-                    + " Nothing was overwritten or removed. STUdio has no operation to resolve this state"
-                    + " yet.", preexisting);
+                    + " Nothing was overwritten or removed. The check of the device can move it to this"
+                    + " computer.", preexisting);
         }
 
         // From here the temporary is ours, and every path out of this method removes it.
@@ -83,7 +88,7 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
             LOGGER.finest("Requesting synchronisation of the temporary pack index file");
             syncTemporary(temporary);
             LOGGER.finest("Installing the pack index file");
-            installIndex(temporary, index);
+            installWhenFree(temporary, index);
         } catch (AtomicMoveNotSupportedException notAtomic) {
             // No fallback. Copying the temporary over the index is exactly the behaviour being
             // removed: it would reopen the window during which the device has no valid index, and it
@@ -104,13 +109,54 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
     }
 
     /**
+     * Windows refuses to replace a file while another program has it open: the listing of STUdio, an
+     * antivirus, the search indexer. They let go within moments, and giving up at the first refusal
+     * would lose a transfer of several minutes at its very last step.
+     *
+     * <p>Trying again is safe: a refused move has changed nothing.
+     */
+    private void installWhenFree(Path temporary, Path index) throws IOException {
+        whenFree(() -> installIndex(temporary, index));
+    }
+
+    @FunctionalInterface
+    private interface Step {
+        void run() throws IOException;
+    }
+
+    private static void whenFree(Step step) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                step.run();
+                return;
+            } catch (AtomicMoveNotSupportedException | NoSuchFileException hopeless) {
+                throw hopeless;
+            } catch (FileSystemException refused) {
+                // Access denied when the index is the one in use, a sharing violation, which has no
+                // exception of its own, when it is the temporary
+                if (attempt == INSTALL_ATTEMPTS) {
+                    throw refused;
+                }
+                LOGGER.fine("The pack index is in use, trying again: " + refused.getMessage());
+                try {
+                    Thread.sleep(INSTALL_RETRY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw refused;
+                }
+            }
+        }
+    }
+
+    /**
      * Removes the temporary this operation created, without letting a cleanup problem bury the
      * reason the write failed in the first place.
      */
     private void removeOurTemporary(Path temporary, Throwable primaryFailure) {
         try {
             LOGGER.finest("Removing the temporary pack index file after a failed write");
-            deleteTemporary(temporary);
+            // Left there, it would have every later write refused
+            whenFree(() -> deleteTemporary(temporary));
         } catch (IOException | RuntimeException | Error cleanupFailure) {
             LOGGER.log(Level.WARNING, "Failed to remove the temporary pack index file " + temporary,
                     cleanupFailure);
