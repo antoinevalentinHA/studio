@@ -7,12 +7,14 @@
 package studio.core.v1.utils;
 
 import org.apache.commons.codec.digest.DigestUtils;
+import studio.core.v1.model.AudioAsset;
 import studio.core.v1.model.StageNode;
 import studio.core.v1.model.StoryPack;
 
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioSystem;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.TreeMap;
 import java.util.logging.Logger;
 
@@ -107,7 +109,7 @@ public class PackAssetsCompression {
                             break;
                         case "image/bmp":
                             // Convert from 4-bits depth / RLE encoding BMP
-                            if (imageData[28] == 0x04 && imageData[30] == 0x02) {
+                            if (Rle4Bitmap.isRle4(imageData)) {
                                 LOGGER.fine("Uncompressing 4-bits/RLE BMP image asset `" + node.getImage().getName() + "` into BMP");
                                 imageData = ImageConversion.anyToBitmap(imageData);
                             }
@@ -160,10 +162,14 @@ public class PackAssetsCompression {
                 byte[] imageData = node.getImage().getRawData();
                 String assetHash = DigestUtils.sha1Hex(imageData);
                 if (assets.get(assetHash) == null) {
-                    // Convert to 4-bits depth / RLE encoding BMP
-                    if (!"image/bmp".equals(node.getImage().getMimeType()) || imageData[28] != 0x04 || imageData[30] != 0x02) {
+                    // Convert to 320x240 / 4-bits depth / RLE encoding BMP
+                    if (!ImageConversion.isDeviceBitmap(imageData)) {
                         LOGGER.fine("Converting image asset `" + node.getImage().getName() + "` into 4-bits/RLE BMP");
-                        imageData = ImageConversion.anyToRLECompressedBitmap(imageData);
+                        try {
+                            imageData = ImageConversion.anyToDeviceBitmap(imageData);
+                        } catch (IOException | RuntimeException e) {
+                            throw new IOException("Image `" + node.getImage().getName() + "` cannot be converted: " + e.getMessage(), e);
+                        }
                     }
                     assets.put(assetHash, imageData);
                 }
@@ -177,20 +183,10 @@ public class PackAssetsCompression {
                 byte[] audioData = node.getAudio().getRawData();
                 String assetHash = DigestUtils.sha1Hex(audioData);
                 if (assets.get(assetHash) == null) {
-                    if (!"audio/mp3".equals(node.getAudio().getMimeType()) && !"audio/mpeg".equals(node.getAudio().getMimeType())) {
-                        LOGGER.fine("Converting audio asset `" + node.getAudio().getName() + "` into MP3");
-                        audioData = AudioConversion.anyToMp3(audioData);
-                    } else {
-                        // Remove potential ID3 tags
-                        audioData = ID3Tags.removeID3v1Tag(audioData);
-                        audioData = ID3Tags.removeID3v2Tag(audioData);
-                        // Check that the file is MONO / 44100Hz
-                        AudioFileFormat audioFileFormat = AudioSystem.getAudioFileFormat(new ByteArrayInputStream(audioData));
-                        if (audioFileFormat.getFormat().getChannels() != AudioConversion.CHANNELS
-                                || audioFileFormat.getFormat().getSampleRate() != AudioConversion.MP3_SAMPLE_RATE) {
-                            LOGGER.fine("Re-encoding MP3 audio asset `" + node.getAudio().getName() + "`");
-                            audioData = AudioConversion.anyToMp3(audioData);
-                        }
+                    try {
+                        audioData = toDeviceAudio(node.getAudio());
+                    } catch (Exception e) {
+                        throw new IOException("Audio `" + node.getAudio().getName() + "` cannot be converted: " + e.getMessage(), e);
                     }
                     assets.put(assetHash, audioData);
                 }
@@ -201,5 +197,25 @@ public class PackAssetsCompression {
         }
 
         return pack;
+    }
+
+    /** MP3, mono, 44100Hz, without ID3 tags. */
+    private static byte[] toDeviceAudio(AudioAsset audio) throws Exception {
+        byte[] audioData = audio.getRawData();
+        if (!"audio/mp3".equals(audio.getMimeType()) && !"audio/mpeg".equals(audio.getMimeType())) {
+            LOGGER.fine("Converting audio asset `" + audio.getName() + "` into MP3");
+            return AudioConversion.anyToMp3(audioData);
+        }
+        // Remove potential ID3 tags
+        audioData = ID3Tags.removeID3v1Tag(audioData);
+        audioData = ID3Tags.removeID3v2Tag(audioData);
+        // Check that the file is MONO / 44100Hz
+        AudioFileFormat audioFileFormat = AudioSystem.getAudioFileFormat(new ByteArrayInputStream(audioData));
+        if (audioFileFormat.getFormat().getChannels() != AudioConversion.CHANNELS
+                || audioFileFormat.getFormat().getSampleRate() != AudioConversion.MP3_SAMPLE_RATE) {
+            LOGGER.fine("Re-encoding MP3 audio asset `" + audio.getName() + "`");
+            audioData = AudioConversion.anyToMp3(audioData);
+        }
+        return audioData;
     }
 }
