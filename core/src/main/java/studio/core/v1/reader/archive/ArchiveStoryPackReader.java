@@ -23,6 +23,7 @@ import studio.core.v1.model.metadata.StoryPackMetadata;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class ArchiveStoryPackReader {
@@ -43,7 +44,7 @@ public class ArchiveStoryPackReader {
             if (!entry.isDirectory() && entry.getName().equalsIgnoreCase("story.json")) {
                 hasStoryJsonEntry = true;
 
-                JsonObject root = JsonParser.parseReader(new InputStreamReader(zis)).getAsJsonObject();
+                JsonObject root = JsonParser.parseReader(new InputStreamReader(zis, StandardCharsets.UTF_8)).getAsJsonObject();
 
                 // Read metadata
                 metadata.setVersion(root.get("version").getAsShort());
@@ -103,7 +104,7 @@ public class ArchiveStoryPackReader {
         while((entry = zis.getNextEntry()) != null) {
             // Story descriptor file: story.json
             if (!entry.isDirectory() && entry.getName().equalsIgnoreCase("story.json")) {
-                JsonObject root = JsonParser.parseReader(new InputStreamReader(zis)).getAsJsonObject();
+                JsonObject root = JsonParser.parseReader(new InputStreamReader(zis, StandardCharsets.UTF_8)).getAsJsonObject();
 
                 // Read metadata
                 version = root.get("version").getAsShort();
@@ -211,7 +212,7 @@ public class ArchiveStoryPackReader {
         for (Map.Entry<String, byte[]> assetEntry : assets.entrySet()) {
             String assetName = assetEntry.getKey();
             int dotIndex = assetName.lastIndexOf(".");
-            String extension = assetName.substring(dotIndex).toLowerCase();
+            String extension = dotIndex < 0 ? "" : assetName.substring(dotIndex).toLowerCase();
 
             // Stage nodes explicitly reference their assets' filenames
             List<StageNode> stageNodesReferencingAsset = assetToStageNodes.get(assetName);
