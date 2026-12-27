@@ -12,11 +12,15 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.ext.web.Router;
+import io.vertx.ext.web.RoutingContext;
+import studio.driver.StoryTellerException;
 import studio.webui.service.IStoryTellerService;
 import studio.webui.service.LibraryService;
+import studio.webui.service.TransferTracker;
 
 import java.io.File;
 import java.util.List;
+import java.util.UUID;
 
 public class DeviceController {
 
@@ -37,7 +41,7 @@ public class DeviceController {
                     .whenComplete((maybeDeviceInfos, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to read device infos", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             maybeDeviceInfos.ifPresentOrElse(
                                     deviceInfos -> ctx.response()
@@ -57,7 +61,7 @@ public class DeviceController {
                     .whenComplete((devicePacks, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to read packs from device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             ctx.response()
                                     .putHeader("content-type", "application/json")
@@ -70,13 +74,19 @@ public class DeviceController {
         router.post("/addFromLibrary").blockingHandler(ctx -> {
             String uuid = ctx.getBodyAsJson().getString("uuid");
             String packPath = ctx.getBodyAsJson().getString("path");
-            File packFile = new File(libraryService.libraryPath() + packPath);
+            // Only ever an entry of the library: what this names is copied onto the device
+            File packFile = libraryService.getRawPackFile(packPath).orElse(null);
+            if (packFile == null || !isUuid(uuid)) {
+                LOGGER.error("Refused to transfer something that is not a pack of the library");
+                ctx.fail(400);
+                return;
+            }
             // Start transfer to device
             storyTellerService.addPack(uuid, packFile)
                     .whenComplete((maybeTransferId, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to transfer pack to device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             maybeTransferId
                                     .ifPresentOrElse(
@@ -94,6 +104,12 @@ public class DeviceController {
                     });
         });
 
+        // Where a transfer stands. The outcome is also sent on the event bus, but only to a page that
+        // had time to subscribe: this is what it asks once it has.
+        router.get("/transfers/:id").handler(ctx -> ctx.response()
+                .putHeader("content-type", "application/json")
+                .end(Json.encode(storyTellerService.transferState(ctx.request().getParam("id")))));
+
         // Remove pack from device
         router.post("/removeFromDevice").blockingHandler(ctx -> {
             String uuid = ctx.getBodyAsJson().getString("uuid");
@@ -101,7 +117,7 @@ public class DeviceController {
                     .whenComplete((removed, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to remove pack from device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             if (removed) {
                                 ctx.response()
@@ -122,7 +138,7 @@ public class DeviceController {
                     .whenComplete((reordered, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to reorder packs on device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             if (reordered) {
                                 ctx.response()
@@ -140,6 +156,12 @@ public class DeviceController {
         router.post("/addToLibrary").handler(ctx -> {
             String uuid = ctx.getBodyAsJson().getString("uuid");
             String driver = ctx.getBodyAsJson().getString("driver");
+            // It names the file or folder to create in the library
+            if (!isUuid(uuid)) {
+                LOGGER.error("Refused to name a library entry after something that is not a UUID");
+                ctx.fail(400);
+                return;
+            }
             // Transfer pack file to library file
             String path = null;
             if ("raw".equalsIgnoreCase(driver)) {
@@ -154,7 +176,7 @@ public class DeviceController {
                     .whenComplete((maybeTransferId, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to transfer pack from device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             maybeTransferId
                                     .ifPresentOrElse(
@@ -172,6 +194,28 @@ public class DeviceController {
                     });
         });
 
+        // What the device holds that its index does not account for
+        router.get("/check").blockingHandler(ctx -> storyTellerService.check()
+                .whenComplete((check, e) -> {
+                    if (e != null) {
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json").end(Json.encode(check));
+                    }
+                }));
+
+        // Move a leftover from the device to this computer
+        router.post("/setAside").blockingHandler(ctx -> storyTellerService.setAside(ctx.getBodyAsJson().getString("name"))
+                .whenComplete((path, e) -> {
+                    if (e != null) {
+                        LOGGER.error("Failed to set aside a leftover of the device", e);
+                        fail(ctx, e);
+                    } else {
+                        ctx.response().putHeader("content-type", "application/json")
+                                .end(Json.encode(new JsonObject().put("path", path)));
+                    }
+                }));
+
         // Dump important sectors
         router.post("/dump").handler(ctx -> {
             String outputPath = ctx.getBodyAsJson().getString("outputPath");
@@ -180,7 +224,7 @@ public class DeviceController {
                     .whenComplete((done, e) -> {
                         if (e != null) {
                             LOGGER.error("Failed to dump important sectors from device", e);
-                            ctx.fail(500, e);
+                            fail(ctx, e);
                         } else {
                             ctx.response()
                                     .putHeader("content-type", "application/json")
@@ -190,5 +234,18 @@ public class DeviceController {
         });
 
         return router;
+    }
+
+    /** The page shows the message of a refusal as it is, so it gets the explanation without its wrappers. */
+    private static void fail(RoutingContext ctx, Throwable e) {
+        ctx.fail(500, new StoryTellerException(TransferTracker.reason(e), e));
+    }
+
+    private static boolean isUuid(String uuid) {
+        try {
+            return uuid != null && UUID.fromString(uuid).toString().equalsIgnoreCase(uuid);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

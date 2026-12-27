@@ -294,3 +294,20 @@
     outline: 3px dashed #282c34;
     outline-offset: -4px;
 }
+.device-check .btn-warning {
+    width: 100%;
+    border-radius: 0;
+    white-space: normal;
+}
+
+.device-check-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.device-check-list .btn {
+    flex-shrink: 0;
+    margin-left: 10px;
+}

@@ -51,3 +51,25 @@ export const addToLibrary = (uuid, driver) => {
     })
         .then(handleJsonOrError);
 };
+
+/** Where a transfer stands: {done: false}, or {done: true, success, reason}. */
+export const fetchTransferState = (transferId) => {
+    return fetch('/api/device/transfers/' + encodeURIComponent(transferId))
+        .then(handleJsonOrError);
+};
+
+/** What the device holds that its index does not account for: {leftovers, missing}. */
+export const fetchDeviceCheck = () => {
+    return fetch('/api/device/check')
+        .then(handleJsonOrError);
+};
+
+/** Moves a leftover to this computer. Answers with the folder it is now in. */
+export const setAside = (name) => {
+    return fetch('/api/device/setAside', {
+        method: "POST",
+        headers: { "Content-Type" : "application/json" },
+        body: JSON.stringify({name})
+    })
+        .then(handleJsonOrError);
+};
