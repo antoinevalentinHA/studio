@@ -161,6 +161,7 @@ counts.
 | When a conversion is proven to match its source, and every reason it is not | `ConversionVerificationTest` | `web-ui` module; **specifications** — only MATCH removes a confirmation; a path outside the library is refused rather than answered |
 | Replacing a pack of the library: the version that was there goes only once the new one is in place | `LibraryReplacementTest` | `web-ui` module; **specifications** |
 | Where a library operation may reach: direct children only, links refused, nominal cases intact | `LibraryPathConfinementTest` | `web-ui` module; **specifications** — converted from characterization once the confinement existed. The symbolic-link case is Linux-only and the junction case Windows-only |
+| Which release a user is told about | `LatestReleaseTest`, `release.test.js` | `web-ui` module; **specifications** — nothing is fetched |
 | A conversion releases its source and its temporary even when the reader or writer throws | `ConversionStreamLifecycleTest` | `web-ui` module; **specifications** — asserts the consequence by deleting the work folder, so the three failure cases are Windows-only |
 | Which port is used, and whether another STUdio or something else already holds it | `ServerPortTest` | `web-ui` module; **specifications** — real sockets and a real HTTP server; an unusable setting is refused, never replaced by the default |
 | Opening the browser, and what happens where `Desktop.browse` is not supported | `BrowserOpenerTest` | `web-ui` module; **specifications** — the methods are substituted, no browser is started |
