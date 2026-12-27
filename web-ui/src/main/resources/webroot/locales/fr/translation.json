@@ -372,7 +372,7 @@
       "incomplete": "Ces packs sont sur l'appareil, mais certains de leurs fichiers sont absents ou endommagés, le plus souvent après un transfert interrompu. Déplacez ce qu'il en reste sur cet ordinateur, puis ajoutez de nouveau le pack depuis la bibliothèque.",
       "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie. Assurez-vous qu'aucun autre outil n'est en train d'ajouter un pack à l'appareil.",
       "folder": "Dossier",
-      "index": "Liste de packs temporaire",
+      "index": "Liste temporaire de packs",
       "setAside": "Déplacer sur cet ordinateur",
       "missing": "Ces packs figurent dans la liste de l'appareil, mais leur contenu n'y est pas. Ajoutez-les à nouveau depuis la bibliothèque, ou retirez-les de la liste.",
       "removeEntry": "Retirer de la liste"

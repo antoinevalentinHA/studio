@@ -35,7 +35,7 @@ jobs:
 | --- | --- | --- |
 | `Tests (ubuntu-latest)` | Linux | the Maven command above |
 | `Tests (windows-latest)` | Windows | the same command — several behaviours under test are Windows-specific |
-| `Web UI tests` | Linux | `yarn install --frozen-lockfile` then `yarn test` |
+| `Web UI tests` | Linux | `yarn install --frozen-lockfile` then `yarn test`, on Node 24 |
 
 The `Tests` jobs then build the distribution archive and start it with
 `.github/scripts/smoke-test-dist.sh`: unzipped in a folder whose name contains spaces, through the
@@ -44,7 +44,7 @@ locally on Linux, macOS and Git Bash, and never touches the `.studio` folder of 
 
 Each job also runs `git diff --exit-code`, so a build that dirties a tracked file fails.
 
-`.github/workflows/maven.yml` is unchanged from upstream and keeps doing what it did: packaging and
+`.github/workflows/maven.yml` does what it did upstream, with actions that still run: packaging and
 publishing a nightly artifact from `master`. Since `package` invokes `test`, it now runs the Java
 suite too.
 
@@ -80,9 +80,9 @@ Nothing here touches a device. Fixtures are synthesised in code; no device data 
 
 | Suite | Tests |
 | --- | --- |
-| Java, standard | **315**, 14 skipped — the opt-in FAT32 classes, and two link cases each of which only one platform can set up. A third conditional case, the non-loopback binding check, skips only on a machine with no routable address |
-| Java, with `-Dstudio.test.fat32.root=<volume>` | last measured at **172** before the C6d-5 additions; not re-measured since, because it needs the volume mounted |
-| JavaScript | **57** |
+| Java, standard | **478** on Linux, 51 skipped — the FAT32 classes, the Windows-only cases, and cases that need something the machine may not have |
+| Java, driver module on FAT32 | run by the `FAT32` workflow, which fails if any of the FAT32 tests is skipped |
+| JavaScript | **206** |
 
 The `agent` module is untested. It is a Java
 agent (`-javaagent`) that instruments the official Luniistore application with Byte Buddy —
@@ -92,8 +92,8 @@ shapes belong to a third party. A test would either mock those classes into mean
 require the Luniistore installed; neither establishes anything. Nobody checks it by hand either, so
 whether it still works against the current Luniistore is not known.
 
-On Linux the Java totals are the same with a higher skip count, because the Windows-only cases are
-skipped rather than absent.
+Elsewhere the Java total is the same with another skip count: a case for another platform is skipped,
+not absent.
 
 ## Coverage measurement
 
@@ -211,20 +211,19 @@ Measured on NTFS, which is what a CI runner's temporary directory uses:
 - The attribute follows the source, so marking the replacement file hidden before the move preserves
   it with no post-move fix-up.
 
-## FAT32: not covered by CI
+## FAT32: a workflow of its own
 
 A Lunii uses FAT32, and NTFS results do not transfer to it: FAT32 has no journal, and its rename
 semantics are its own. Most of the findings above have since been replayed on one real FAT32 volume
 and held — the hidden attribute is lost there too, `ATOMIC_MOVE` worked, handle semantics matched —
 but that is one VHD, one Windows version, one cluster size, and no device.
 
-The FAT32 tests exist but are opt-in, because getting a FAT32 volume onto a GitHub-hosted runner
-means driving `diskpart` to create and attach a VHD — slow, elevation-dependent, and prone to
-failures unrelated to this project. Making every pull request depend on that was judged a worse trade
-than leaving the gap explicit. **CI therefore never exercises FAT32**, and the one regression that is
-only observable there — `FilesWalkResourceLeakTest` — is not guarded by it.
+The FAT32 tests skip themselves without a volume. The `FAT32` workflow gives them one: it creates a
+virtual disk with `diskpart` on a Windows runner. It is kept apart from `CI`, because it depends on
+something that can fail for reasons unrelated to a change, and it runs only when the driver changes.
+It is the only guard of `FilesWalkResourceLeakTest`, whose regression cannot be seen elsewhere.
 
-To run it against a FAT32 volume:
+To run them on a volume of your own:
 
 ```
 mvn -pl driver test -Dstudio.test.fat32.root=E:\
@@ -237,7 +236,7 @@ it at a story teller regardless.
 
 ## Known limitations
 
-- **FAT32 is covered only by opt-in tests**, on a single volume, and never by CI. The write path is
+- **FAT32 is covered on Windows only**, on a virtual disk. The write path is
   both characterised and exercised there, which closes the measurement gap — it does not close the
   integrity one. Field operations having gone well (see `FIELD-VALIDATION.md`) says nothing about it
   either: those observations predate the write-path changes and were not repeated afterwards.

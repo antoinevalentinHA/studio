@@ -25,7 +25,7 @@ CI=true yarn test --watchAll=false
 
 This is what CI runs. A bare `yarn test` starts react-scripts in watch mode and never returns.
 
-`TESTING.md` explains both in detail, including the opt-in FAT32 suite that CI cannot run. CI
+`TESTING.md` explains both in detail, including the FAT32 suite, which has its own workflow. CI
 runs the Java suite on **Linux and Windows** — several behaviours under test are Windows-specific,
 file locking above all — and the JavaScript suite on Linux. A pull request is green when all three
 are.

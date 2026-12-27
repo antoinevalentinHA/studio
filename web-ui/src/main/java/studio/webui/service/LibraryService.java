@@ -741,11 +741,29 @@ public class LibraryService {
             FileUtils.deleteQuietly(unpacked.toFile());
             return false;
         }
-        File dest = destination.get().toFile();
-        if (dest.exists()) {
-            FileUtils.deleteDirectory(dest);
+        Path dest = destination.get();
+        if (Files.isRegularFile(dest)) {
+            // A file is not replaced by a folder, nor a folder by a file
+            FileUtils.deleteQuietly(unpacked.toFile());
+            return false;
         }
-        FileUtils.moveDirectory(unpacked.toFile(), dest);
+        // The pack it replaces is put aside, and goes only once the new one is there
+        Path former = dest.resolveSibling(PARTIAL_COPY_PREFIX + "former-" + UUID.randomUUID() + "-" + dest.getFileName());
+        boolean replaces = Files.isDirectory(dest);
+        if (replaces) {
+            Files.move(dest, former);
+        }
+        try {
+            moveIntoLibrary(unpacked, dest);
+        } catch (IOException e) {
+            if (replaces) {
+                Files.move(former, dest);
+            }
+            throw e;
+        } finally {
+            FileUtils.deleteQuietly(unpacked.toFile());
+        }
+        FileUtils.deleteQuietly(former.toFile());
         Files.delete(uploaded);
         return true;
     }

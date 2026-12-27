@@ -157,6 +157,17 @@ class LibraryFsPackImportTest {
     }
 
     @Test
+    @DisplayName("a file of the library is not replaced by a folder of the same name")
+    void existingFileIsKept() throws IOException {
+        Files.write(library.resolve(UUID), bytes("mine"));
+        Path uploaded = zip("upload.zip", fsPack(UUID + "/"));
+
+        assertFalse(service.addPackFile("Ruben.zip", uploaded.toString()));
+
+        assertArrayEquals(bytes("mine"), Files.readAllBytes(library.resolve(UUID)));
+    }
+
+    @Test
     @DisplayName("a pack folder already in the library is replaced")
     void existingPackFolderIsReplaced() throws IOException {
         Path existing = Files.createDirectories(library.resolve(UUID));
