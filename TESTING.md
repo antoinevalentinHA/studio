@@ -179,6 +179,8 @@ Web UI (`web-ui/javascript`, run by yarn):
 | Editor: which links a diagram accepts, removals, copies, and the preview walking through it | `src/components/diagram/models/models.test.js` | **characterization** |
 | Editor: metadata, tray, verification, copy, save, a stage and its assets | `src/components/diagram/PackEditor.test.js` | **characterization** — the real diagram library in jsdom, without layout: dragging a link is not covered |
 | Which artefact a drop sends to the device, when the user is asked, and what a provenance verdict may change | `src/utils/packs.test.js` | the decisions are pure functions; the component is not rendered, so the wiring itself is covered by the Java side |
+| Sending a pack that must be converted, the question about the enriched format, the focus after a removal | `components/PackLibrary.test.js` | **specifications** |
+| Two dialogs at once: which one has the keyboard | `components/Modal.test.js` | **specifications** |
 
 ## Windows filesystem findings
 
