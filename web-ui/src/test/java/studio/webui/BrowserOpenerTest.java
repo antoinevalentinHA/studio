@@ -49,6 +49,19 @@ class BrowserOpenerTest {
     }
 
     @Test
+    @DisplayName("neither does the error of a Java without its graphical part end the search")
+    void fallsBackWhenAwtIsUnusable() {
+        BrowserOpener.Method headless = uri -> {
+            throw new UnsatisfiedLinkError("libawt_xawt.so");
+        };
+        BrowserOpener.Method staleDisplay = uri -> {
+            throw new java.awt.AWTError("Can't connect to X11 window server");
+        };
+        assertTrue(new BrowserOpener(List.of(headless, staleDisplay, method("b", true))).open(ADDRESS));
+        assertEquals(List.of("b"), asked);
+    }
+
+    @Test
     @DisplayName("nothing working is reported, not thrown")
     void reportsWhenNothingWorks() {
         assertFalse(new BrowserOpener(List.of(method("a", false))).open(ADDRESS));
