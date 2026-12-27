@@ -13,6 +13,7 @@ import PackDiagramModel from "../components/diagram/models/PackDiagramModel";
 import {fetchDeviceInfos, fetchDevicePacks, addFromLibrary, removeFromDevice, reorderPacks, addToLibrary} from '../services/device';
 import {SUBSCRIBED} from '../services/eventBusChannel';
 import {fetchLibraryInfos, fetchLibraryPacks, downloadFromLibrary, uploadToLibrary, convertInLibrary, removeFromLibrary} from '../services/library';
+import {isNewerRelease} from '../utils/release';
 import {fetchEvergreenInfos, fetchEvergreenLatestRelease, fetchEvergreenAnnounce} from '../services/evergreen';
 import {generateFilename, sortPacks} from "../utils/packs";
 import {readFromArchive} from "../utils/reader";
@@ -489,7 +490,7 @@ export const actionConvertInLibrary = (uuid, path, format, allowEnriched, contex
                     dispatch(actionRefreshLibrary(t));
                     return resp.path;
                 } else {
-                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}</>} />, autoClose: false });
+                    toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.convertingFailed')}{resp.reason && <><br/>{resp.reason}</>}</>} />, autoClose: false });
                 }
             })
             .catch(e => {
@@ -529,7 +530,7 @@ export const actionLoadEvergreen = (announceOptOut, t) => {
                 toast.update(toastId,{ render: t('toasts.evergreen.fetching') });
                 return fetchEvergreenLatestRelease()
                     .then(latest => {
-                        if (latest.name !== infos.version && Date.parse(latest.published_at) > Date.parse(infos.timestamp)) {
+                        if (isNewerRelease(latest, infos)) {
                             toast.update(toastId, { type: toast.TYPE.SUCCESS, render: <><p>{t('toasts.evergreen.fetched.newRelease.label')}</p><p><a href={latest.html_url}>{t('toasts.evergreen.fetched.newRelease.link', { version: latest.name })}</a></p></> });
                         } else {
                             toast.update(toastId, { type: toast.TYPE.INFO, render: t('toasts.evergreen.fetched.upToDate', { version: infos.version }), autoClose: 5000 });
@@ -550,7 +551,8 @@ export const actionLoadEvergreen = (announceOptOut, t) => {
                     })
                     .catch(e => {
                         console.error('failed to fetch latest release', e);
-                        toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.evergreen.fetchingFailed')}</>} error={e} />, autoClose: false });
+                        // Being offline is not a defect: say it, but neither insist nor ask for a report
+                        toast.update(toastId, { type: toast.TYPE.WARNING, render: t('toasts.evergreen.fetchingFailed'), autoClose: 5000 });
                     });
             })
             .catch(e => {

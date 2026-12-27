@@ -37,6 +37,11 @@ jobs:
 | `Tests (windows-latest)` | Windows | the same command — several behaviours under test are Windows-specific |
 | `Web UI tests` | Linux | `yarn install --frozen-lockfile` then `yarn test` |
 
+The `Tests` jobs then build the distribution archive and start it with
+`.github/scripts/smoke-test-dist.sh`: unzipped in a folder whose name contains spaces, through the
+platform's own launcher script, twice. Nothing else exercises those scripts. The same command works
+locally on Linux, macOS and Git Bash, and never touches the `.studio` folder of the person running it.
+
 Each job also runs `git diff --exit-code`, so a build that dirties a tracked file fails.
 
 `.github/workflows/maven.yml` is unchanged from upstream and keeps doing what it did: packaging and
@@ -79,8 +84,34 @@ Nothing here touches a device. Fixtures are synthesised in code; no device data 
 | Java, with `-Dstudio.test.fat32.root=<volume>` | last measured at **172** before the C6d-5 additions; not re-measured since, because it needs the volume mounted |
 | JavaScript | **57** |
 
+The `agent` module is untested. It is a Java
+agent (`-javaagent`) that instruments the official Luniistore application with Byte Buddy —
+`HttpURLConnection` and one of Luniistore's own DTO classes — to let it show unofficial packs. Its
+behaviour only exists inside a process this project does not ship, against classes whose names and
+shapes belong to a third party. A test would either mock those classes into meaninglessness or
+require the Luniistore installed; neither establishes anything. Nobody checks it by hand either, so
+whether it still works against the current Luniistore is not known.
+
 On Linux the Java totals are the same with a higher skip count, because the Windows-only cases are
 skipped rather than absent.
+
+## Coverage measurement
+
+JaCoCo runs during `mvn test` and writes one report per module under `target/site/jacoco/`
+(`index.html` for reading, `jacoco.csv` for scripting); CI uploads them as the `jacoco-reports-<os>`
+artifact. There is no threshold. The first measurement, Linux, standard suite, no FAT32 volume:
+
+| Module | Lines covered |
+| --- | --- |
+| `core` | 31 % |
+| `driver` | 46 % |
+| `metadata` | 31 % |
+| `web-ui` | 40 % |
+| `agent` | — (no tests, see above) |
+
+These are low and uneven, which is what the counts above could not show. The FAT32 suite and the
+Windows-only cases add to `driver` on the platforms that run them. The numbers are here to be
+compared against, not to be met.
 
 ## Coverage map
 
@@ -94,6 +125,8 @@ counts.
 | What a raw binary pack keeps across a write and a read back, and what it does not | `BinaryPackRoundTripTest` | `core` module; specifications and characterization together. The `KNOWN GAP` cases are the pack uuid, asset names, sector padding, and an option pointing at the first stage node |
 | The same for the archive format, where the two differ | `ArchivePackRoundTripTest` | `core` module; asset bytes and option lists survive here but the pack uuid does not, for the same reason |
 | The same for the FS format — the one that goes onto the card | `FsPackRoundTripTest` | `core` module; specifications and characterization together. Assets are made with the project's own converters, since the writer refuses anything but a 320×240 RLE bitmap and a mono MP3. The `KNOWN GAP` cases are the pack uuid (the writer names the folder by its last eight hex digits and the reader takes the folder name), the node uuids (no room in the 44-byte record; invented on read) and a missing audio (a silent placeholder comes back). Also pins the on-disk layout verified against a device in `FORMATS.md` §5–6 |
+| FS bitmaps: written, read back, fitted to the screen | `ImageConversionTest` | `core` module; **specifications** — pixel for pixel. The decoder was checked once against ffmpeg's |
+| What the client is told about a conversion, and a library on another drive | `LibraryConversionRouteTest` | `web-ui` module; **specifications** — real HTTP server. The other-drive case needs `/dev/shm` and is skipped elsewhere |
 | Packs synthesised in code for both of the above | `PackFixtures` | `core` module; support only, asserts nothing. No device data, no third-party content |
 | The XXTEA round trip, its boundaries, and a fixed vector | `XXTEACipherTest` | `core` module; **specifications** — every ciphered device transfer goes through this and nothing exercised it. One `KNOWN GAP`: a one-word block passes through in clear |
 | UUID → `.content` folder name | `PackFolderNamingCharacterizationTest` | includes the driver/core duplication cross-check |
@@ -119,13 +152,20 @@ counts.
 | Nothing — proves Maven runs JUnit 5 for this module | `WebUiTestHarnessTest` | `web-ui` module; infrastructure only, asserts nothing about the application |
 | Nothing — proves Maven runs JUnit 5 for this module | `MetadataTestHarnessTest` | `metadata` module; infrastructure only, asserts nothing about the application. This module compiles to Java 8 |
 | The metadata database is released after every read, and its contents survive a round trip | `DatabaseMetadataServiceResourceTest` | `metadata` module; **specifications** — the four delete cases are Windows-only, since POSIX unlinks an open file and would prove nothing |
+| What the metadata databases withstand: damaged file, another process, another encoding | `DatabaseMetadataServiceRobustnessTest` | `metadata` module; **specifications** |
+| When the names of the official packs are downloaded again, and what a failure leaves | `OfficialDatabaseRefreshTest` | `metadata` module; **specifications**; nothing reaches the network, so whether the service still answers is not covered |
 | When the library may reuse a parsed pack, and when it must re-read the file | `LibraryCacheCoherenceTest` | `web-ui` module; **specifications** — coherence on size and modification time, with the same-size/same-mtime case tested as a stated limit, not as a guarantee |
 | What identifies a pack artefact: file digest, canonical tree digest, refusal of unstable reads and of links | `ContentDigestTest` | `web-ui` module; **specifications** — pins the canonical form itself. The junction case is Windows-only, the symbolic-link case Linux-only: neither platform can set up both |
 | The provenance ledger: round trip, schema version, and refusal to overwrite a ledger it cannot read | `ConversionProvenanceStoreTest` | `web-ui` module; **specifications** |
 | What each of the six conversions records about itself, and every reason it records nothing | `ConversionProvenanceTest` | `web-ui` module; **specifications** |
 | When a conversion is proven to match its source, and every reason it is not | `ConversionVerificationTest` | `web-ui` module; **specifications** — only MATCH removes a confirmation; a path outside the library is refused rather than answered |
+| Replacing a pack of the library: the version that was there goes only once the new one is in place | `LibraryReplacementTest` | `web-ui` module; **specifications** |
 | Where a library operation may reach: direct children only, links refused, nominal cases intact | `LibraryPathConfinementTest` | `web-ui` module; **specifications** — converted from characterization once the confinement existed. The symbolic-link case is Linux-only and the junction case Windows-only |
+| Which release a user is told about | `LatestReleaseTest`, `release.test.js` | `web-ui` module; **specifications** — nothing is fetched |
 | A conversion releases its source and its temporary even when the reader or writer throws | `ConversionStreamLifecycleTest` | `web-ui` module; **specifications** — asserts the consequence by deleting the work folder, so the three failure cases are Windows-only |
+| Which port is used, and whether another STUdio or something else already holds it | `ServerPortTest` | `web-ui` module; **specifications** — real sockets and a real HTTP server; an unusable setting is refused, never replaced by the default |
+| Opening the browser, and what happens where `Desktop.browse` is not supported | `BrowserOpenerTest` | `web-ui` module; **specifications** — the methods are substituted, no browser is started |
+| The `.studio` folder: created, agent installed, existing content untouched | `UserFolderTest` | `web-ui` module; **specifications** |
 | Where the HTTP server can be reached from: the loopback answers, another address of this machine does not | `HttpServerBindingTest` | `web-ui` module; **specifications** — opens real sockets against a real server rather than reading the constant back. The refusal case needs a non-loopback address to aim at and skips where there is none |
 | Same, but on the deployed application rather than a bare server | `ServerBindingTest` | `web-ui` module; **specifications** — deploys the real `MainVerticle`, so it proves `start()` uses the address rather than that the address works. It binds the fixed `LISTEN_PORT`, so both cases skip when that port is already taken; `HttpServerBindingTest` is the one that runs unconditionally |
 
