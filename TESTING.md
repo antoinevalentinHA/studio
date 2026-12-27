@@ -141,6 +141,7 @@ Web UI (`web-ui/javascript`, run by yarn):
 | Editor without a mouse: adding, linking, unlinking, renaming, toggling | `src/components/diagram/PackEditor.test.js` | **specifications**, in the last block of the file |
 | Which artefact a drop sends to the device, when the user is asked, and what a provenance verdict may change | `src/utils/packs.test.js` | the decisions are pure functions; the component is not rendered, so the wiring itself is covered by the Java side |
 | Sending a pack that must be converted, the question about the enriched format, the focus after a removal | `components/PackLibrary.test.js` | **specifications** |
+| Two dialogs at once: which one has the keyboard | `components/Modal.test.js` | **specifications** |
 
 ## Windows filesystem findings
 
