@@ -602,16 +602,20 @@ public class FsStoryTellerAsyncDriver {
      * The latest list known for this device, without the packs it no longer holds.
      *
      * <p>That is the temporary index when an interrupted write left a complete one, and otherwise the
-     * latest copy kept on this computer.
+     * latest copy kept on this computer. A temporary index that is only the beginning of that copy may
+     * have been cut between two packs: the copy is taken.
      */
     private List<UUID> restorableList(Path root) {
-        List<List<UUID>> known = new ArrayList<>();
+        List<List<UUID>> known = new ArrayList<>(packIndexBackups.usableLists(root.resolve(PACK_INDEX_FILENAME)));
         try {
-            known.add(PackIndexBackups.usableList(root.resolve(TEMPORARY_INDEX_FILENAME)));
+            List<UUID> temporary = PackIndexBackups.usableList(root.resolve(TEMPORARY_INDEX_FILENAME));
+            if (known.isEmpty() || known.get(0).size() <= temporary.size()
+                    || !known.get(0).subList(0, temporary.size()).equals(temporary)) {
+                known.add(0, temporary);
+            }
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, "Failed to read the temporary index", e);
         }
-        known.addAll(packIndexBackups.usableLists(root.resolve(PACK_INDEX_FILENAME)));
         return known.stream()
                 .map(list -> list.stream().distinct()
                         .filter(uuid -> isWhole(root.resolve(CONTENT_FOLDER).resolve(computePackFolderName(uuid.toString()))))
@@ -645,6 +649,14 @@ public class FsStoryTellerAsyncDriver {
                 }
                 Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
                 if (Files.isRegularFile(temporaryIndex)) {
+                    try {
+                        if (!PackIndexBackups.usableList(temporaryIndex).isEmpty()) {
+                            // It may be the only full list. Should the next step fail, the check finds it again
+                            packIndexBackups.save(temporaryIndex);
+                        }
+                    } catch (IOException e) {
+                        throw new StoryTellerException("Failed to keep the list of packs on this computer", e);
+                    }
                     moveToComputer(card, temporaryIndex, destination);
                 }
                 card.requireUnchanged();
