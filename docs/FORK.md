@@ -111,14 +111,14 @@ maintained here.
 ## Who made this
 
 STUdio is the work of [@marian-m12l](https://github.com/marian-m12l), and of the people who contributed to
-it upstream: Alexandre M, ilLuniinati, efeanor, Claude Tuxedo, Romain Heller, Florent, g4m4, albang,
+it upstream: Alexandre M, ilLuniinati, efeanor, Romain Heller, Florent, g4m4, albang,
 abdesmok, Simon Perdrisat, Mathieu Ghennassia, Ludovic, Jerem, HTeuMeuLeu, Guillaume Lederrey,
 Frederic Ye, Amor Grid and Alexandre MAINDRON, under the names their commits carry.
 
 This fork is maintained by [@antoinevalentinHA](https://github.com/antoinevalentinHA), who did the
 sessions on real devices.
 
-[@lgnap](https://github.com/lgnap) contributes to it:
+[@lgnap](https://github.com/lgnap) contributes to it. Some of these commits carry the name Claude Tuxedo:
 
 | | |
 |---|---|
