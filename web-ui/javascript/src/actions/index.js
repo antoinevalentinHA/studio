@@ -118,9 +118,11 @@ export const actionRefreshDevice = (t) => {
                 return fetchDeviceInfos()
                     .then(metadata => {
                         if (metadata && Object.keys(metadata).length > 0 && metadata.plugged) {
+                            // Shown whether or not its packs can be listed: the check of the device is
+                            // where a list that cannot be read is explained
+                            dispatch(devicePlugged(metadata));
                             return fetchDevicePacks()
                                 .then(packs => {
-                                    dispatch(devicePlugged(metadata));
                                     dispatch(setDevicePacks(packs));
                                 });
                         }

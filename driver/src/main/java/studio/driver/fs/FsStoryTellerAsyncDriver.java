@@ -14,6 +14,7 @@ import studio.driver.LibUsbDetectionHelper;
 import studio.driver.model.fs.FsDeviceInfos;
 import studio.driver.model.fs.FsDeviceKeyV3;
 import studio.driver.model.fs.FsStoryPackInfos;
+import studio.driver.model.fs.PartitionCheck;
 import studio.driver.StoryTellerException;
 import studio.driver.event.DeviceHotplugEventListener;
 import studio.driver.event.TransferProgressListener;
@@ -43,6 +44,7 @@ public class FsStoryTellerAsyncDriver {
 
     private static final String DEVICE_METADATA_FILENAME = ".md";
     private static final String PACK_INDEX_FILENAME = ".pi";
+    private static final String TEMPORARY_INDEX_FILENAME = PACK_INDEX_FILENAME + TemporaryFilePackIndexWriter.TEMPORARY_SUFFIX;
     /** {@code .pi} is a bare concatenation of big-endian UUIDs; a valid one is a multiple of this. */
     private static final int PACK_INDEX_RECORD_SIZE = 16;
     private static final String CONTENT_FOLDER = ".content";
@@ -50,6 +52,8 @@ public class FsStoryTellerAsyncDriver {
     private static final String NIGHT_MODE_FILENAME = "nm";
     /** Without one of these, a folder is not a pack: a copy that was cut short, for instance. */
     private static final List<String> REQUIRED_FILENAMES = List.of(NODE_INDEX_FILENAME, "li", "ri", "si");
+    /** The version, at offset 2, and the offsets the rest of the file is read with. */
+    private static final int NODE_INDEX_HEADER_SIZE = 512;
     static final String DOWNLOAD_FOLDER_PREFIX = ".download-";
 
     // Volatile: written by the libusb detection thread (hotplug callback or active polling), read by
@@ -386,6 +390,14 @@ public class FsStoryTellerAsyncDriver {
                                         + " content on the device; leaving it out of the list");
                                 continue;
                             }
+                            if (nodeIndex.length() < Integer.BYTES) {
+                                // Too short to hold a version. Same reasoning: this pack is damaged,
+                                // the others are not. It is not
+                                // silent, the check of the device names it.
+                                LOGGER.severe("Pack " + packUUID + " is damaged on the device: its node index"
+                                        + " is truncated; leaving it out of the list");
+                                continue;
+                            }
                             // try-with-resources: the version read below throws on a truncated 'ni',
                             // and the explicit closes this replaces were skipped when it did.
                             short version;
@@ -440,35 +452,228 @@ public class FsStoryTellerAsyncDriver {
             return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
         }
 
-        return readPackIndex()
-                .thenApply(packUUIDs -> {
-                    Set<String> referenced = new HashSet<>();
-                    for (UUID packUUID : packUUIDs) {
-                        referenced.add(computePackFolderName(packUUID.toString()).toUpperCase(Locale.ROOT));
-                    }
+        String root = this.partitionMountPoint;
+        return readPackIndex().thenApply(packUUIDs -> unreferencedFolders(Paths.get(root), packUUIDs));
+    }
 
-                    List<String> unreferenced = new ArrayList<>();
-                    Path contentFolder = Paths.get(this.partitionMountPoint, CONTENT_FOLDER);
-                    // No `.content` at all is a device with no pack ever written, not a failure. A
-                    // listing that fails for any other reason is reported rather than flattened into
-                    // an empty answer, which would read as "nothing to see here".
-                    if (Files.isDirectory(contentFolder)) {
-                        try (Stream<Path> entries = Files.list(contentFolder)) {
-                            entries.filter(Files::isDirectory)
-                                    .map(entry -> entry.getFileName().toString())
-                                    .filter(name -> !referenced.contains(name.toUpperCase(Locale.ROOT)))
-                                    .forEach(unreferenced::add);
-                        } catch (IOException e) {
-                            throw new StoryTellerException(
-                                    "Failed to list pack content folders on device partition", e);
-                        }
-                    }
-                    // Sorted, because the order a filesystem hands back its entries is its own
-                    // business and callers should not inherit it.
-                    unreferenced.sort(Comparator.naturalOrder());
-                    LOGGER.fine("Unreferenced pack content folders: " + unreferenced.size());
-                    return unreferenced;
-                });
+    private List<String> unreferencedFolders(Path root, List<UUID> packUUIDs) {
+        Set<String> referenced = new HashSet<>();
+        for (UUID packUUID : packUUIDs) {
+            referenced.add(computePackFolderName(packUUID.toString()).toUpperCase(Locale.ROOT));
+        }
+        referenced.addAll(foldersHiddenByAnotherTool(root));
+
+        List<String> unreferenced = new ArrayList<>();
+        Path contentFolder = root.resolve(CONTENT_FOLDER);
+        // No `.content` at all is a device with no pack ever written, not a failure. A
+        // listing that fails for any other reason is reported rather than flattened into
+        // an empty answer, which would read as "nothing to see here".
+        if (Files.isDirectory(contentFolder)) {
+            try (Stream<Path> entries = Files.list(contentFolder)) {
+                entries.filter(Files::isDirectory)
+                        .map(entry -> entry.getFileName().toString())
+                        .filter(name -> !referenced.contains(name.toUpperCase(Locale.ROOT)))
+                        .forEach(unreferenced::add);
+            } catch (IOException e) {
+                throw new StoryTellerException(
+                        "Failed to list pack content folders on device partition", e);
+            }
+        }
+        // Sorted, because the order a filesystem hands back its entries is its own
+        // business and callers should not inherit it.
+        unreferenced.sort(Comparator.naturalOrder());
+        LOGGER.fine("Unreferenced pack content folders: " + unreferenced.size());
+        return unreferenced;
+    }
+
+    /**
+     * Lunii.QT keeps the packs it hides from the device in a second index. Their content is not lost
+     * property. The format is that of the main one; anything else there is ignored.
+     */
+    private Set<String> foldersHiddenByAnotherTool(Path root) {
+        Set<String> folders = new HashSet<>();
+        Path hidden = root.resolve(PACK_INDEX_FILENAME + ".hidden");
+        try {
+            if (Files.isRegularFile(hidden) && Files.size(hidden) % PACK_INDEX_RECORD_SIZE == 0) {
+                ByteBuffer uuids = ByteBuffer.wrap(Files.readAllBytes(hidden));
+                while (uuids.hasRemaining()) {
+                    folders.add(computePackFolderName(new UUID(uuids.getLong(), uuids.getLong()).toString()));
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Failed to read " + hidden, e);
+        }
+        return folders;
+    }
+
+    /** Folders being filled by an upload: not in the index yet, and not leftovers either. */
+    private static final Set<Path> FOLDERS_IN_PROGRESS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Compares the index with what the card holds, without changing anything.
+     *
+     * <p>Leftovers have no known origin: an interrupted transfer, a removal that could not finish,
+     * another tool. Nothing is done about them until someone asks, with {@link #setAside}.
+     *
+     * <p>All of it rests on the index. When the index itself cannot be trusted, every pack of the
+     * device would look like a leftover, so none is named: only the problem is.
+     */
+    public CompletableFuture<PartitionCheck> checkPartition() {
+        if (this.device == null || this.partitionMountPoint == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+
+        return CompletableFuture.supplyAsync(this::checkPartitionNow);
+    }
+
+    /** The check itself. Package-private: a test runs it at a precise moment of an upload. */
+    PartitionCheck checkPartitionNow() {
+        synchronized (PACK_INDEX_LOCK) {
+            Path root = Paths.get(this.partitionMountPoint);
+            PartitionCheck.IndexProblem problem = indexProblem(root);
+            if (problem != null) {
+                LOGGER.warning("The pack index of the device cannot be trusted: " + problem);
+                return new PartitionCheck(problem);
+            }
+            List<UUID> packUUIDs = readPackIndexNow(root.toString());
+            List<PartitionCheck.Leftover> leftovers = new ArrayList<>();
+            for (String name : unreferencedFolders(root, packUUIDs)) {
+                Path folder = root.resolve(CONTENT_FOLDER).resolve(name);
+                if (!isInProgress(folder)) {
+                    leftovers.add(new PartitionCheck.Leftover(name, org.apache.commons.io.FileUtils.sizeOfDirectory(folder.toFile()), false));
+                }
+            }
+            Path temporaryIndex = root.resolve(TEMPORARY_INDEX_FILENAME);
+            if (Files.isRegularFile(temporaryIndex)) {
+                leftovers.add(new PartitionCheck.Leftover(TEMPORARY_INDEX_FILENAME, temporaryIndex.toFile().length(), true));
+            }
+            List<UUID> missing = new ArrayList<>();
+            List<PartitionCheck.Incomplete> incomplete = new ArrayList<>();
+            for (UUID uuid : packUUIDs) {
+                String name = computePackFolderName(uuid.toString());
+                Path folder = root.resolve(CONTENT_FOLDER).resolve(name);
+                if (!Files.isDirectory(folder)) {
+                    missing.add(uuid);
+                } else if (!isInProgress(folder) && !isComplete(folder)) {
+                    incomplete.add(new PartitionCheck.Incomplete(uuid, name));
+                }
+            }
+            return new PartitionCheck(leftovers, missing, incomplete);
+        }
+    }
+
+    /** A folder is claimed by the upper-case name its UUID implies; a listing may show another case. */
+    private boolean isInProgress(Path folder) {
+        return FOLDERS_IN_PROGRESS.contains(folder.resolveSibling(folder.getFileName().toString().toUpperCase(Locale.ROOT)));
+    }
+
+    private static boolean isComplete(Path folder) {
+        return REQUIRED_FILENAMES.stream().allMatch(name -> Files.isRegularFile(folder.resolve(name)))
+                && folder.resolve(NODE_INDEX_FILENAME).toFile().length() >= NODE_INDEX_HEADER_SIZE;
+    }
+
+    /**
+     * What makes the index unfit to tell a pack from a leftover, or {@code null}.
+     *
+     * <p>An unplugged FAT32 card can keep the size of a file and lose its content, or the reverse: an
+     * index full of zeros, or empty. Both are a whole number of records. An empty one is ordinary on a
+     * device without any content, and only there.
+     */
+    private PartitionCheck.IndexProblem indexProblem(Path root) {
+        byte[] index;
+        try {
+            index = Files.readAllBytes(root.resolve(PACK_INDEX_FILENAME));
+        } catch (IOException e) {
+            return PartitionCheck.IndexProblem.UNREADABLE;
+        }
+        if (index.length % PACK_INDEX_RECORD_SIZE != 0) {
+            return PartitionCheck.IndexProblem.DAMAGED;
+        }
+        List<UUID> packUUIDs = readPackIndexNow(root.toString());
+        if (packUUIDs.contains(new UUID(0, 0))) {
+            return PartitionCheck.IndexProblem.DAMAGED;
+        }
+        if (packUUIDs.isEmpty() && unreferencedFolders(root, packUUIDs).stream()
+                .anyMatch(name -> !isInProgress(root.resolve(CONTENT_FOLDER).resolve(name)))) {
+            return PartitionCheck.IndexProblem.EMPTY;
+        }
+        return null;
+    }
+
+    /**
+     * Moves a leftover, or the folder of an incomplete pack, off the card and onto the computer.
+     *
+     * <p>It is copied, the copy is compared byte for byte with the original and flushed, and only then
+     * is the original removed. If anything fails before that, the card has not been touched. Since the
+     * origin is unknown, nothing is ever simply deleted.
+     *
+     * @param name a leftover or an incomplete folder, as named by {@link #checkPartition}
+     * @param destination a folder of the computer that does not exist yet
+     */
+    public CompletableFuture<Void> setAside(String name, Path destination) {
+        if (this.device == null || this.partitionMountPoint == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+
+        return CompletableFuture.runAsync(() -> setAsideNow(name, destination));
+    }
+
+    void setAsideNow(String name, Path destination) {
+        synchronized (PACK_INDEX_LOCK) {
+            Card card = new Card(this.partitionMountPoint);
+            Path root = Paths.get(card.root);
+            // Checked again: the card may have changed since the check that named it
+            PartitionCheck check = checkPartitionNow();
+            boolean index = TEMPORARY_INDEX_FILENAME.equals(name);
+            if (check.getLeftovers().stream().noneMatch(leftover -> leftover.getName().equals(name))
+                    && check.getIncomplete().stream().noneMatch(incomplete -> incomplete.getFolderName().equals(name))) {
+                throw new StoryTellerException("Not a leftover of this device: " + name);
+            }
+            Path source = index ? root.resolve(name) : root.resolve(CONTENT_FOLDER).resolve(name);
+            try {
+                Files.createDirectories(destination.getParent());
+                Files.createDirectory(destination);
+                try {
+                    copyAndCompare(source, destination.resolve(name));
+                    flushToDisk(destination);
+                    card.requireUnchanged();
+                } catch (IOException | RuntimeException e) {
+                    removeOwnFolder(destination.toFile(), e);
+                    throw e;
+                }
+            } catch (IOException e) {
+                throw new StoryTellerException("Failed to set aside " + name + "; the device was not changed", e);
+            }
+            try {
+                if (index) {
+                    Files.delete(source);
+                } else {
+                    org.apache.commons.io.FileUtils.deleteDirectory(source.toFile());
+                }
+            } catch (IOException e) {
+                throw new StoryTellerException("A complete copy of " + name + " is in " + destination
+                        + ", but it could not be entirely removed from the device", e);
+            }
+            LOGGER.info("Moved " + source + " to " + destination);
+        }
+    }
+
+    private void copyAndCompare(Path source, Path copy) throws IOException {
+        List<Path> paths;
+        try (Stream<Path> walk = Files.walk(source)) {
+            paths = walk.collect(Collectors.toList());
+        }
+        for (Path path : paths) {
+            Path target = copy.resolve(source.relativize(path).toString());
+            if (Files.isDirectory(path)) {
+                Files.createDirectories(target);
+            } else {
+                Files.copy(path, target);
+                if (!org.apache.commons.io.FileUtils.contentEquals(path.toFile(), target.toFile())) {
+                    throw new IOException("The copy differs from the original: " + path);
+                }
+            }
+        }
     }
 
     private CompletableFuture<List<UUID>> readPackIndex() {
@@ -661,6 +866,12 @@ public class FsStoryTellerAsyncDriver {
         }
 
         Card card = new Card(this.partitionMountPoint);
+        PartitionCheck.IndexProblem problem = indexProblem(Paths.get(card.root));
+        if (problem == PartitionCheck.IndexProblem.UNREADABLE || problem == PartitionCheck.IndexProblem.DAMAGED) {
+            // Found out now rather than when the pack, already copied, has to be listed in it
+            return CompletableFuture.failedFuture(new StoryTellerException(
+                    "The list of packs of the device cannot be used (" + problem + "): nothing can be added to it"));
+        }
         try {
             // Check free space. The estimate is in bytes the transfer is known to add: the source
             // sizes it used to sum are neither what lands on the device nor all of it.
@@ -694,6 +905,10 @@ public class FsStoryTellerAsyncDriver {
                 Files.createDirectories(destFolderPath.getParent());
                 Files.createDirectory(destFolderPath);
             } catch (FileAlreadyExistsException preexisting) {
+                if (isInProgress(destFolderPath)) {
+                    return CompletableFuture.failedFuture(new StoryTellerException(
+                            "This pack is already being transferred to the device. Do not unplug it."));
+                }
                 // Not ours. It could be the residue of an interrupted upload, of a delete that could
                 // not remove it, of another tool or of a hand edit, and nothing here can tell which.
                 // Writing into it would merge two packs into one folder and index the result as valid;
@@ -705,12 +920,13 @@ public class FsStoryTellerAsyncDriver {
                                 + ". It was not created by this operation, so the upload was refused rather"
                                 + " than written into it: merging the pack into an existing or partial folder,"
                                 + " or emptying it, would risk content whose origin is not known. Nothing was"
-                                + " read, written or removed. STUdio has no operation to resolve this state"
-                                + " yet.", preexisting));
+                                + " read, written or removed. The check of the device can move it to this"
+                                + " computer.", preexisting));
             }
             // From here the folder is ours, and every failure below removes it again: left behind, it
             // would take up room under no name and make every later upload of this pack refuse.
             File destFolder = destFolderPath.toFile();
+            FOLDERS_IN_PROGRESS.add(destFolderPath);
             // Copy folder with progress tracking
             return getDeviceInfos().thenCompose(deviceInfos ->
                     CompletableFuture.supplyAsync(() -> {
@@ -746,7 +962,7 @@ public class FsStoryTellerAsyncDriver {
                                 listener.onComplete(status);
                             }
                             return status;
-                        }));
+                        })).whenComplete((status, failure) -> FOLDERS_IN_PROGRESS.remove(destFolderPath));
         } catch (IOException e) {
             throw new StoryTellerException("Failed to copy pack to device", e);
         }

@@ -21,7 +21,9 @@ import studio.driver.raw.RawStoryTellerAsyncDriver;
 import studio.driver.StoryTellerException;
 import studio.driver.event.DeviceHotplugEventListener;
 import studio.driver.fs.FsStoryTellerAsyncDriver;
+import studio.driver.model.fs.PartitionCheck;
 import studio.metadata.DatabaseMetadataService;
+import studio.metadata.DatabasePackMetadata;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -30,6 +32,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -372,6 +376,47 @@ public class StoryTellerService implements IStoryTellerService {
             transfers.done(transferId, e);
         }
         return CompletableFuture.completedFuture(Optional.of(transferId));
+    }
+
+    public CompletableFuture<JsonObject> check() {
+        if (fsDevice == null) {
+            return CompletableFuture.completedFuture(describe(new PartitionCheck(List.of(), List.of(), List.of())));
+        }
+        return fsDriver.checkPartition().thenApply(this::describe);
+    }
+
+    private JsonObject describe(PartitionCheck check) {
+        JsonArray leftovers = new JsonArray();
+        check.getLeftovers().forEach(leftover -> leftovers.add(new JsonObject()
+                .put("name", leftover.getName())
+                .put("size", leftover.getSizeInBytes())
+                .put("index", leftover.isIndex())));
+        JsonArray missing = new JsonArray();
+        check.getMissingContent().forEach(uuid -> missing.add(describe(uuid)));
+        JsonArray incomplete = new JsonArray();
+        check.getIncomplete().forEach(pack -> incomplete.add(describe(pack.getUuid()).put("folderName", pack.getFolderName())));
+        return new JsonObject()
+                .put("indexProblem", check.getIndexProblem() == null ? null : check.getIndexProblem().name())
+                .put("leftovers", leftovers)
+                .put("missing", missing)
+                .put("incomplete", incomplete);
+    }
+
+    private JsonObject describe(UUID uuid) {
+        return new JsonObject()
+                .put("uuid", uuid.toString())
+                .put("title", databaseMetadataService.getPackMetadata(uuid.toString())
+                        .map(DatabasePackMetadata::getTitle).orElse(null));
+    }
+
+    public CompletableFuture<String> setAside(String name) {
+        if (fsDevice == null) {
+            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
+        }
+        // Dated, so that nothing set aside earlier is ever in the way
+        String folder = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
+        Path destination = Paths.get(System.getProperty("user.home"), ".studio", "recovered", folder);
+        return fsDriver.setAside(name, destination).thenApply(done -> destination.toString());
     }
 
     public CompletableFuture<Void> dump(String outputPath) {

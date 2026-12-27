@@ -50,7 +50,7 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
     private static final Logger LOGGER = Logger.getLogger(TemporaryFilePackIndexWriter.class.getName());
 
     /** The suffix the temporary has always carried. Unchanged: the firmware may have seen it. */
-    private static final String TEMPORARY_SUFFIX = ".new";
+    static final String TEMPORARY_SUFFIX = ".new";
 
     static final int INSTALL_ATTEMPTS = 20;
     private static final long INSTALL_RETRY_MS = 100;
@@ -76,8 +76,8 @@ class TemporaryFilePackIndexWriter implements PackIndexWriter {
                     + temporary + ". It was not created by this operation, so the index write was refused"
                     + " rather than taking it over: overwriting or removing it would risk an index whose"
                     + " origin is not known, and the pack UUIDs it may hold exist nowhere else on the card."
-                    + " Nothing was overwritten or removed. STUdio has no operation to resolve this state"
-                    + " yet.", preexisting);
+                    + " Nothing was overwritten or removed. The check of the device can move it to this"
+                    + " computer.", preexisting);
         }
 
         // From here the temporary is ours, and every path out of this method removes it.
