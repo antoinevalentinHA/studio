@@ -9,6 +9,7 @@ package studio.webui;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
+import java.awt.AWTError;
 import java.awt.Desktop;
 import java.net.URI;
 import java.util.List;
@@ -50,7 +51,8 @@ class BrowserOpener {
                 if (method.open(uri)) {
                     return true;
                 }
-            } catch (Exception e) {
+            } catch (Exception | LinkageError | AWTError e) {
+                // The errors are what a runtime without its graphical part, or a stale DISPLAY, raises
                 LOGGER.debug("Could not open the browser this way, trying the next one", e);
             }
         }

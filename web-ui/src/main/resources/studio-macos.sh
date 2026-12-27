@@ -2,17 +2,30 @@
 
 # Every path is quoted: an unquoted one breaks as soon as STUdio is unzipped in a folder whose name
 # contains a space.
-STUDIO_PATH="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="$0"
+while [ -h "$SCRIPT" ]; do
+    LINK="$(readlink "$SCRIPT")"
+    case "$LINK" in
+        /*) SCRIPT="$LINK" ;;
+        *) SCRIPT="$(dirname "$SCRIPT")/$LINK" ;;
+    esac
+done
+STUDIO_PATH="$(CDPATH= cd -- "$(dirname -- "$SCRIPT")" && pwd)"
 
-# Use the Java pointed at by JAVA_HOME if there is one, the one in the PATH otherwise
-if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
-    JAVA="$JAVA_HOME/bin/java"
-else
-    JAVA="java"
-fi
-
-JAVA_VERSION="$("$JAVA" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' | head -n 1)"
-if [ -z "$JAVA_VERSION" ] || [ "$JAVA_VERSION" -lt 11 ]; then
+# The first Java that runs and is recent enough: the one pointed at by JAVA_HOME, then the one in the
+# PATH. JAVA_HOME often still points at an older one.
+JAVA=
+JAVA_VERSION=
+for CANDIDATE in "${JAVA_HOME:+$JAVA_HOME/bin/java}" java; do
+    [ -n "$CANDIDATE" ] || continue
+    VERSION="$("$CANDIDATE" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' | head -n 1)"
+    if [ -n "$VERSION" ] && [ "$VERSION" -ge 11 ]; then
+        JAVA="$CANDIDATE"
+        break
+    fi
+    JAVA_VERSION="${JAVA_VERSION:-$VERSION}"
+done
+if [ -z "$JAVA" ]; then
     echo "STUdio needs Java 11 or later (found: ${JAVA_VERSION:-none}). See https://adoptium.net" >&2
     echo "STUdio a besoin de Java 11 ou plus (version actuelle : ${JAVA_VERSION:-aucune}). Voir https://adoptium.net" >&2
     exit 1

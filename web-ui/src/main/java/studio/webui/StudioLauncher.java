@@ -22,6 +22,8 @@ import io.vertx.core.Vertx;
 public class StudioLauncher extends Launcher {
 
     static final int EXIT_START_FAILED = 1;
+    /** Not a failure for whoever double-clicked: the page of the running one has been opened. */
+    static final int EXIT_ALREADY_RUNNING = 3;
 
     public static void main(String[] args) {
         new StudioLauncher().dispatch(args.length > 0 ? args
@@ -37,6 +39,7 @@ public class StudioLauncher extends Launcher {
     public void handleDeployFailed(Vertx vertx, String mainVerticle, DeploymentOptions deploymentOptions,
                                    Throwable cause) {
         // The runner prints the cause itself, so it is not repeated here.
-        vertx.close(closed -> System.exit(EXIT_START_FAILED));
+        vertx.close(closed -> System.exit(
+                cause instanceof AlreadyRunningException ? EXIT_ALREADY_RUNNING : EXIT_START_FAILED));
     }
 }

@@ -99,17 +99,8 @@ public class MainVerticle extends AbstractVerticle {
         // library: an instance that can never serve a page must not hold either of them. It used to
         // do exactly that — the bind failure was ignored, the application reported a successful
         // start, opened the browser on whatever else was listening there, and stayed alive.
-        switch (ServerPort.occupantOf(listenHost(), port)) {
-            case STUDIO:
-                LOGGER.info("STUdio is already running. Opening it instead of starting a second one: " + address);
-                // Failing the deployment ends this process, so not before the browser has been asked
-                openBrowserUnlessDisabled(address).onComplete(asked ->
-                        startPromise.fail("STUdio is already running on " + address));
-                return;
-            case OTHER:
-                startPromise.fail(portTaken(port));
-                return;
-            default:
+        if (givesUpBecausePortIsTaken(port, address, startPromise)) {
+            return;
         }
 
         // Service that manages pack metadata
@@ -186,9 +177,29 @@ public class MainVerticle extends AbstractVerticle {
                 startPromise.complete();
             } else {
                 LOGGER.error("Failed to start the HTTP server", listening.cause());
-                startPromise.fail(listening.cause());
+                // Two launches at the same moment both find the port free. Only one gets it.
+                if (!givesUpBecausePortIsTaken(port, address, startPromise)) {
+                    startPromise.fail(listening.cause());
+                }
             }
         });
+    }
+
+    /** @return whether something is on the port, in which case the start has been failed, or will be. */
+    private boolean givesUpBecausePortIsTaken(int port, URI address, Promise<Void> startPromise) {
+        switch (ServerPort.occupantOf(listenHost(), port)) {
+            case STUDIO:
+                LOGGER.info("STUdio is already running. Opening it instead of starting a second one: " + address);
+                // Failing the deployment ends this process, so not before the browser has been asked
+                openBrowserUnlessDisabled(address).onComplete(asked ->
+                        startPromise.fail(new AlreadyRunningException(address)));
+                return true;
+            case OTHER:
+                startPromise.fail(portTaken(port));
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static String portTaken(int port) {

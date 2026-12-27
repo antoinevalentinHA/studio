@@ -4,7 +4,7 @@
 #   smoke-test-dist.sh <archive.zip>
 #
 # Nothing else runs the launcher scripts: the test suites start the application from its classes. The
-# archive is unzipped in a folder whose name contains spaces, because that is what broke.
+# archive is unzipped in a folder whose name contains spaces and an ampersand, because that is what broke.
 set -euo pipefail
 
 archive="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -16,7 +16,7 @@ export HOME="$work/home"
 mkdir -p "$HOME"
 export STUDIO_OPTS="-Dstudio.open=false -Dstudio.port=$port -Duser.home=$HOME"
 
-target="$work/My Apps (test)"
+target="$work/My Apps & co (test)"
 mkdir -p "$target"
 if command -v unzip > /dev/null; then
     (cd "$target" && unzip -q "$archive")
@@ -67,9 +67,11 @@ curl -sf -m 10 "http://localhost:$port/api/library/packs" > /dev/null
 echo "The library answers"
 test -f "$HOME/.studio/agent/studio-agent.jar"
 
-# A second launch must give up by itself, and leave the first one alone
-if (launch) > second.log 2>&1; then
-    echo "The second instance should have reported a failure. Its output:" >&2
+# A second launch must give up by itself, say so by its exit code, and leave the first one alone
+second=0
+(launch) > second.log 2>&1 || second=$?
+if [ "$second" -ne 3 ]; then
+    echo "The second instance ended with $second. Its output:" >&2
     cat second.log >&2
     exit 1
 fi
