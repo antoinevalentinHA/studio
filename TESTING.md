@@ -37,6 +37,11 @@ jobs:
 | `Tests (windows-latest)` | Windows | the same command — several behaviours under test are Windows-specific |
 | `Web UI tests` | Linux | `yarn install --frozen-lockfile` then `yarn test` |
 
+The `Tests` jobs then build the distribution archive and start it with
+`.github/scripts/smoke-test-dist.sh`: unzipped in a folder whose name contains spaces, through the
+platform's own launcher script, twice. Nothing else exercises those scripts. The same command works
+locally on Linux, macOS and Git Bash, and never touches the `.studio` folder of the person running it.
+
 Each job also runs `git diff --exit-code`, so a build that dirties a tracked file fails.
 
 `.github/workflows/maven.yml` is unchanged from upstream and keeps doing what it did: packaging and
@@ -153,6 +158,9 @@ counts.
 | Where a library operation may reach: direct children only, links refused, nominal cases intact | `LibraryPathConfinementTest` | `web-ui` module; **specifications** — converted from characterization once the confinement existed. The symbolic-link case is Linux-only and the junction case Windows-only |
 | Uploading a zip that holds a pack folder: unpacked under the folder's or the upload's name, archives and unknown zips stored as they were, an entry climbing out refused before anything is written | `LibraryFsPackImportTest` | `web-ui` module; **specifications** |
 | A conversion releases its source and its temporary even when the reader or writer throws | `ConversionStreamLifecycleTest` | `web-ui` module; **specifications** — asserts the consequence by deleting the work folder, so the three failure cases are Windows-only |
+| Which port is used, and whether another STUdio or something else already holds it | `ServerPortTest` | `web-ui` module; **specifications** — real sockets and a real HTTP server; an unusable setting is refused, never replaced by the default |
+| Opening the browser, and what happens where `Desktop.browse` is not supported | `BrowserOpenerTest` | `web-ui` module; **specifications** — the methods are substituted, no browser is started |
+| The `.studio` folder: created, agent installed, existing content untouched | `UserFolderTest` | `web-ui` module; **specifications** |
 | Where the HTTP server can be reached from: the loopback answers, another address of this machine does not | `HttpServerBindingTest` | `web-ui` module; **specifications** — opens real sockets against a real server rather than reading the constant back. The refusal case needs a non-loopback address to aim at and skips where there is none |
 | Same, but on the deployed application rather than a bare server | `ServerBindingTest` | `web-ui` module; **specifications** — deploys the real `MainVerticle`, so it proves `start()` uses the address rather than that the address works. It binds the fixed `LISTEN_PORT`, so both cases skip when that port is already taken; `HttpServerBindingTest` is the one that runs unconditionally |
 
