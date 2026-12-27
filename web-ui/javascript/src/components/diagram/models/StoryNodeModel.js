@@ -70,6 +70,9 @@ class StoryNodeModel extends StageNodeModel {
             // Removes 'home' port and links
             this.setControl('home', false);
             this.setCustomHomeTransition(false);
+        } else {
+            // Without a port: the default transition has none
+            this.stage.controls.home = true;
         }
     }
 
@@ -94,7 +97,7 @@ class StoryNodeModel extends StageNodeModel {
     goToFirstUsefulNode(diagram) {
         // The first node following pack selection (cover) node
         let coverNode = diagram.getEntryPoint();
-        return coverNode.onOk(diagram);
+        return coverNode ? coverNode.onOk(diagram) : [];
     }
 
     deserialize(event) {

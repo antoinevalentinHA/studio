@@ -87,7 +87,7 @@ const drop = type => act(() => {
 beforeEach(() => {
     ['log', 'error', 'warn'].forEach(level => jest.spyOn(console, level).mockImplementation(() => {}));
     ['error', 'success', 'update'].forEach(kind => jest.spyOn(toast, kind).mockImplementation(() => 'id'));
-    upload = Promise.resolve();
+    upload = Promise.resolve(true);
     actionUploadToLibrary.mockReset().mockImplementation(() => upload);
     writeToArchive.mockReset().mockImplementation(() => Promise.resolve('the archive'));
     container = document.body.appendChild(document.createElement('div'));
@@ -140,10 +140,21 @@ describe('the pack', () => {
         expect(model().isLocked()).toBe(false);
     });
 
-    it('KNOWN GAP: leaving the title of an emptied diagram throws, for want of an entry point', () => {
+    it('proposes no file name without an entry point, whose uuid is part of it', () => {
         show(new PackDiagramModel(), '');
 
-        expect(() => blur('#pack-title')).toThrow(TypeError);
+        blur('#pack-title');
+
+        expect(dialog()).toBe(null);
+    });
+
+    it('has version 1 when the field is left empty', () => {
+        show(simplifiedSample(), 'sample.zip');
+
+        change('#pack-version', '');
+        blur('#pack-version');
+
+        expect(model().version).toBe(1);
     });
 });
 
@@ -209,19 +220,21 @@ describe('verifying', () => {
         expect(container.querySelectorAll('.studio-node.error').length).toBe(3);
     });
 
-    it('KNOWN GAP: finds nothing wrong with an empty diagram, which cannot be saved', async () => {
+    it('says what an empty diagram lacks first', async () => {
         show(new PackDiagramModel(), '');
 
         await click(titled('editor.tools.verify'));
 
-        expect(toast.success).toHaveBeenCalledWith('toasts.editor.verifyDiagramOK');
+        expect(toast.error).toHaveBeenCalledWith('toasts.editor.missingEntryPoint');
     });
 
-    it('KNOWN GAP: throws on a story without an entry point', () => {
+    it('does so with a story alone too', async () => {
         show(new PackDiagramModel(), '');
         drop('story');
 
-        expect(() => act(() => { Simulate.click(titled('editor.tools.verify')); })).toThrow(TypeError);
+        await click(titled('editor.tools.verify'));
+
+        expect(toast.error).toHaveBeenCalledWith('toasts.editor.missingEntryPoint');
     });
 });
 
@@ -275,14 +288,14 @@ describe('saving', () => {
         expect(dialog()).toBe(null);
     });
 
-    it('KNOWN GAP: announces the pack as saved when the upload failed', async () => {
+    it('does not announce as saved a pack whose upload failed', async () => {
         // actionUploadToLibrary reports the failure itself and resolves in every case
         upload = Promise.resolve(undefined);
         show(simplifiedSample(), 'sample.zip');
 
         await click(titled('editor.actions.save'));
 
-        expect(toast.update.mock.calls[0][1].render).toBe('toasts.editor.saved');
+        expect(toast.update.mock.calls[0][1].render).toBe('toasts.editor.savingFailed');
     });
 
     it('says so when the archive cannot be written', async () => {
@@ -295,14 +308,36 @@ describe('saving', () => {
         expect(actionUploadToLibrary).not.toHaveBeenCalled();
     });
 
-    it('KNOWN GAP: clearing the diagram asks nothing, and saving it then throws', async () => {
+    ['save', 'export'].forEach(action => it(`says what is missing, rather than ${action} a pack without an entry point`, async () => {
+        show(new PackDiagramModel(), '');
+
+        await click(titled(`editor.actions.${action}`));
+
+        expect(writeToArchive).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith('toasts.editor.missingEntryPoint');
+    }));
+});
+
+describe('clearing', () => {
+
+    it('asks first, and changes nothing without a yes', async () => {
+        show(simplifiedSample(), 'sample.zip');
+        const count = model().getNodes().length;
+
+        await click(titled('editor.actions.clear'));
+        await answer('dialogs.shared.no');
+
+        expect(model().getNodes().length).toBe(count);
+    });
+
+    it('empties the diagram after a yes', async () => {
         show(simplifiedSample(), 'sample.zip');
 
         await click(titled('editor.actions.clear'));
+        await answer('dialogs.shared.yes');
 
         expect(model().getNodes()).toEqual([]);
         expect(dialog()).toBe(null);
-        expect(() => act(() => { Simulate.click(titled('editor.actions.save')); })).toThrow(TypeError);
     });
 });
 

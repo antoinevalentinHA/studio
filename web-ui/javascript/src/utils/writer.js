@@ -215,7 +215,7 @@ export async function writeToArchive(diagramModel) {
                             homeTarget = null;
                         } else if (incomingNode.getType() === 'stage') {
                             // Handle incoming node of type stage: lookup for the incoming action and index
-                            let prevIncomingLinks = incomingNode.fromPort.getLinks();
+                            let prevIncomingLinks = Object.values(incomingNode.fromPort.getLinks());
                             if (prevIncomingLinks.length !== 1) {
                                 // TODO If we cannot determine the incoming action node, use default behaviour of going back to pack selection
                                 homeTarget = null;
@@ -223,7 +223,7 @@ export async function writeToArchive(diagramModel) {
                                 let prevIncomingPort = prevIncomingLinks[0].getForwardSourcePort();
                                 let prevAction = prevIncomingPort.getParent();
                                 homeTarget = {
-                                    actionNode: prevAction.getUuid(),
+                                    actionNode: prevAction.getID(),   // Action nodes referenced by "technical" id
                                     optionIndex: prevAction.optionsOut.indexOf(prevIncomingPort)
                                 };
                             }

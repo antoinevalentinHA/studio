@@ -232,6 +232,7 @@
       "imageAssetWrongType": "Les formats d'image supportés sont : BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Les dimensions de l'image doivent être 320x240 pixels.",
       "audioAssetWrongType": "Les formats audio supportés sont : WAV, MP3, OGG.",
+      "missingEntryPoint": "Le pack n'a pas de point d'entrée. Ajoutez un nœud départ.",
       "tooManyEntryPoints": "Un pack d'histoires ne peut avoir qu'un seul point d'entrée.",
       "cannotCloneCoverNode": "Le nœud départ ne peut pas être dupliqué.",
       "verifyDiagramErrors": "Le diagramme contient {{count}} nœud en erreur.",
@@ -276,6 +277,10 @@
       "save": {
         "title": "Le pack d'histoires existe déjà dans la bibliothèque",
         "content": "Écraser le pack d'histoires dans la bibliothèque ?"
+      },
+      "clear": {
+        "title": "Vider le diagramme ?",
+        "content": "Ce qui n'a pas été enregistré dans la bibliothèque ou exporté sera perdu."
       },
       "filenameSuggestion": {
         "title": "Le nom de fichier peut être mis à jour",

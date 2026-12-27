@@ -209,8 +209,7 @@ describe('writing', () => {
         expect(story.stageNodes.find(node => node.uuid === derived('c', '444444440000')).homeTransition).toBe(null);
     });
 
-    it('KNOWN GAP: the home button of a menu reached from a stage goes to the pack selection', async () => {
-        // The code means to go back to the action before the stage, but reads the length of an object
+    it('sends the home button of a menu reached from a stage back to that stage', async () => {
         const first = cover();
         const action = add(new ActionNodeModel({name: 'Action'}));
         const option = action.addOption();
@@ -224,10 +223,11 @@ describe('writing', () => {
 
         const {story} = await write();
 
-        expect(story.stageNodes.find(node => node.type === 'menu.optionstage').homeTransition).toBe(null);
+        expect(story.stageNodes.find(node => node.type === 'menu.optionstage').homeTransition)
+            .toEqual({actionNode: action.getID(), optionIndex: 0});
     });
 
-    it('KNOWN GAP: an emptied version number is written as null', async () => {
+    it('a version that is not a number is written as null, which the editor must therefore prevent', async () => {
         cover();
         model.version = parseInt('');
 
@@ -291,8 +291,7 @@ describe('reading back what was written', () => {
         expect(targetOf(after.homePort).getParent().getName()).toBe('Other');
     });
 
-    it('KNOWN GAP: forgets the option chosen after a story, when it is in the first action of the pack', async () => {
-        // Only the action is compared with the default transition, not the option
+    it('keeps the option chosen after a story, in the first action of the pack too', async () => {
         const first = cover();
         const action = add(new ActionNodeModel({name: 'Action'}));
         const one = action.addOption();
@@ -306,8 +305,8 @@ describe('reading back what was written', () => {
         expect((await open(blob)).story.stageNodes.find(node => node.name === 'Story').okTransition.optionIndex).toBe(1);
         const after = nodeNamed(await readFromArchive(blob), 'Story');
 
-        expect(after.customOkTransition).toBe(false);
-        expect(after.okPort).toBe(null);
+        const target = targetOf(after.okPort);
+        expect(target.getParent().optionsIn.indexOf(target)).toBe(1);
     });
 });
 
@@ -352,8 +351,8 @@ describe('reading an archive', () => {
         expect(await read('x')).toBe('data:application/octet-stream;base64,AAAA');
     });
 
-    it('KNOWN GAP: resolves with nothing when the file is not a zip', async () => {
-        expect(await readFromArchive(new Blob(['not a zip']))).toBe(undefined);
+    it('rejects a file that is not a zip', async () => {
+        await expect(readFromArchive(new Blob(['not a zip']))).rejects.toThrow();
     });
 
     it('rejects a zip that is not a pack, an asset that is missing, a transition to nowhere', async () => {
@@ -375,10 +374,12 @@ describe('reading an archive', () => {
         })))).rejects.toThrow();
     });
 
-    it('KNOWN GAP: rejects a pack with a story, when nothing follows the cover', async () => {
+    it('opens a pack with a story, when nothing follows the cover', async () => {
         cover();
         add(new StoryNodeModel({name: 'Story', uuid: uuid('e')}));
 
-        await expect(readFromArchive(await writeToArchive(model))).rejects.toThrow();
+        const story = nodeNamed(await readFromArchive(await writeToArchive(model)), 'Story');
+
+        expect([story.customOkTransition, story.customHomeTransition, story.disableHome]).toEqual([false, false, false]);
     });
 });

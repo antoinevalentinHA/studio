@@ -147,14 +147,15 @@ describe('a story', () => {
         expect([story.homePort, story.customHomeTransition, story.getControls().home]).toEqual([null, false, false]);
     });
 
-    it('KNOWN GAP: keeps its home button off once it was disabled and enabled again', () => {
+    it('gets its home button back once it is enabled again', () => {
         const story = add(new StoryNodeModel());
 
         story.setDisableHome(true);
         story.setDisableHome(false);
 
         expect(story.disableHome).toBe(false);
-        expect(story.getControls().home).toBe(false);
+        expect(story.getControls().home).toBe(true);
+        expect(story.homePort).toBe(null);
     });
 });
 
@@ -217,14 +218,14 @@ describe('a copy', () => {
         expect(copy.getUuid()).not.toBe(m.getUuid());
     });
 
-    it('KNOWN GAP: of the entry point is no entry point, but nothing can lead to it', () => {
+    it('of the entry point is an ordinary stage, which something can lead to', () => {
         const a = stage('a');
         a.setSquareOne(true);
 
         const copy = a.clone({});
 
         expect(copy.isSquareOne()).toBe(false);
-        expect(copy.fromPort).toBe(null);
+        expect(copy.getPorts()[copy.fromPort.getName()]).toBe(copy.fromPort);
     });
 });
 

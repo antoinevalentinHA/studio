@@ -232,6 +232,7 @@
       "imageAssetWrongType": "Supported image asset formats are: BMP, JPEG, PNG.",
       "imageAssetWrongDimensions": "Image must be 320x240 pixels.",
       "audioAssetWrongType": "Supported audio asset formats are: WAV, MP3, OGG.",
+      "missingEntryPoint": "The pack has no entry point. Add a Cover node.",
       "tooManyEntryPoints": "A story pack can only have one entry point.",
       "cannotCloneCoverNode": "The cover node cannot be duplicated.",
       "verifyDiagramErrors": "The diagram contains {{count}} node with errors.",
@@ -276,6 +277,10 @@
       "save": {
         "title": "Pack already exists in library",
         "content": "Overwrite the existing pack in library?"
+      },
+      "clear": {
+        "title": "Clear the diagram?",
+        "content": "Whatever is not saved to the library or exported will be lost."
       },
       "filenameSuggestion": {
         "title": "Pack filename may be updated",
