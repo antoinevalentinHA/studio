@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -82,6 +83,58 @@ class LibraryReplacementTest {
 
         assertArrayEquals(BEFORE, Files.readAllBytes(library.resolve("mine.zip")));
         assertEquals(List.of("mine.zip"), entries());
+    }
+
+    /** The other programs of the computer: they hold the file for the first attempts. */
+    private void refuse(int times) {
+        service = new LibraryService(null) {
+            private int attempts;
+
+            @Override
+            void replace(Path incoming, Path dest) throws IOException {
+                if (++attempts <= times) {
+                    throw new FileSystemException(dest.toString(), null, "used by another process");
+                }
+                super.replace(incoming, dest);
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("a file held for a moment by another program does not fail the replacement")
+    void heldForAMoment() throws IOException {
+        refuse(2);
+        Path uploaded = Files.write(root.resolve("upload"), "new".getBytes());
+
+        assertTrue(service.addPackFile("mine.zip", uploaded.toString()));
+
+        assertArrayEquals("new".getBytes(), Files.readAllBytes(library.resolve("mine.zip")));
+        assertEquals(List.of("mine.zip"), entries());
+    }
+
+    @Test
+    @DisplayName("one that is never let go leaves the version that was there")
+    void neverLetGo() throws IOException {
+        refuse(Integer.MAX_VALUE);
+        Path uploaded = Files.write(root.resolve("upload"), "new".getBytes());
+
+        assertThrows(RuntimeException.class, () -> service.addPackFile("mine.zip", uploaded.toString()));
+
+        assertArrayEquals(BEFORE, Files.readAllBytes(library.resolve("mine.zip")));
+        assertEquals(List.of("mine.zip"), entries());
+    }
+
+    @Test
+    @DisplayName("the former version is never deleted first: the replacement is one step")
+    void oneStep() throws IOException {
+        // Java deletes an empty folder first when it may; a single step refuses it and leaves it
+        Path folder = Files.createDirectories(library.resolve("folder"));
+        Path incoming = Files.write(library.resolve("incoming"), "new".getBytes());
+
+        assertThrows(IOException.class, () -> service.replace(incoming, folder));
+
+        assertTrue(Files.isDirectory(folder));
+        assertTrue(Files.exists(incoming));
     }
 
     @Test
