@@ -21,6 +21,8 @@ import ReactDOM from 'react-dom';
 import { Simulate } from 'react-dom/test-utils';
 
 jest.mock('../actions', () => ({}));
+// Asks the device for leftovers, which is not the subject here
+jest.mock('./DeviceCheck', () => () => null);
 
 const { PackLibrary } = require('./PackLibrary');
 

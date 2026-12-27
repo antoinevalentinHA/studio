@@ -417,16 +417,12 @@ public class StoryTellerService implements IStoryTellerService {
     }
 
     public CompletableFuture<Integer> restoreIndex() {
-        if (fsDevice == null) {
-            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
-        }
+        // The driver answers for a device that is not there
         return fsDriver.restoreIndex(recoveryFolder());
     }
 
     public CompletableFuture<Boolean> putBack(String name) {
-        if (fsDevice == null) {
-            return CompletableFuture.failedFuture(new StoryTellerException("No device plugged"));
-        }
+        // The driver answers for a device that is not there
         return fsDriver.putBack(name);
     }
 

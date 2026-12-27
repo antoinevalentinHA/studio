@@ -23,6 +23,8 @@ import { Simulate } from 'react-dom/test-utils';
 // The component imports the action creators only to build mapDispatchToProps, which the raw class
 // under test never uses. Stubbing the module keeps the editor's dependency graph out of this test.
 jest.mock('../actions', () => ({}));
+// Asks the device for leftovers, which is not the subject here
+jest.mock('./DeviceCheck', () => () => null);
 
 const { PackLibrary } = require('./PackLibrary');
 

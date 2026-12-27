@@ -4,12 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-// The UMD build by name: marked 4 points its `main` at a `.cjs` file, which the jest of
-// react-scripts 3 hands to its catch-all file transform (anything not .js/.jsx/.ts/.tsx/.css/.json
-// becomes a filename string) — and its config cannot be overridden without ejecting. The UMD file
-// is plain .js, loads under both webpack 4 and jest 24, and is the same source. Drop this the day
-// react-scripts is upgraded.
-import { marked } from 'marked/lib/marked.umd.js';
+import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 /*

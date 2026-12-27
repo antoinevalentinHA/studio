@@ -94,7 +94,7 @@ class EvergreenServiceTimeoutTest {
             return;
         }
         if (request.path().equals(EvergreenService.GITHUB_API_LATEST_RELEASE)) {
-            request.response().end("{\"name\":\"9.9.9\"}");
+            request.response().end("[{\"name\":\"9.9.9\"}]");
         } else if (request.path().equals(EvergreenService.GITHUB_API_ANNOUNCE_COMMIT.replaceAll("\\?.*", ""))) {
             request.response().end("[{\"commit\":{\"committer\":{\"date\":\"2021-01-02T03:04:05Z\"}}}]");
         } else if (request.path().equals(EvergreenService.GITHUB_API_ANNOUNCE_CONTENT)) {
