@@ -125,7 +125,8 @@ public class FsStoryPackReader {
 
             // Transition will be updated later with the actual action nodes
             Transition okTransition = null;
-            if (okTransitionActionNodeIndexInLI != -1 && okTransitionNumberOfOptions != -1 && okTransitionSelectedOptionIndex != -1) {
+            // A selected option of -1 is a transition too: it asks the device to draw one at random
+            if (okTransitionActionNodeIndexInLI != -1 && okTransitionNumberOfOptions != -1) {
                 if (!actionNodesOptionsCount.containsKey(okTransitionActionNodeIndexInLI)) {
                     actionNodesOptionsCount.put(okTransitionActionNodeIndexInLI, okTransitionNumberOfOptions);
                 }
@@ -135,7 +136,7 @@ public class FsStoryPackReader {
                 transitionsWithAction.put(okTransitionActionNodeIndexInLI, twa);
             }
             Transition homeTransition = null;
-            if (homeTransitionActionNodeIndexInLI != -1 && homeTransitionNumberOfOptions != -1 && homeTransitionSelectedOptionIndex != -1) {
+            if (homeTransitionActionNodeIndexInLI != -1 && homeTransitionNumberOfOptions != -1) {
                 if (!actionNodesOptionsCount.containsKey(homeTransitionActionNodeIndexInLI)) {
                     actionNodesOptionsCount.put(homeTransitionActionNodeIndexInLI, homeTransitionNumberOfOptions);
                 }
