@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,7 +85,9 @@ class PartitionCheckTest {
     private Path content(UUID uuid) throws IOException {
         Path folder = partition.resolve(".content").resolve(driver.computePackFolderName(uuid.toString()));
         Files.createDirectories(folder.resolve("rf").resolve("000"));
-        Files.write(folder.resolve("ni"), new byte[600]);
+        for (String name : Arrays.asList("ni", "li", "ri", "si")) {
+            Files.write(folder.resolve(name), new byte[600]);
+        }
         Files.write(folder.resolve("rf").resolve("000").resolve("AAAAAAAA"), new byte[]{1, 2, 3});
         return folder;
     }
@@ -122,7 +125,7 @@ class PartitionCheckTest {
         PartitionCheck check = driver.checkPartition().join();
 
         assertEquals(Arrays.asList(orphan.getFileName().toString(), ".pi.new"), leftovers());
-        assertEquals(603, check.getLeftovers().get(0).getSizeInBytes());
+        assertEquals(2403, check.getLeftovers().get(0).getSizeInBytes());
         assertFalse(check.getLeftovers().get(0).isIndex());
         assertTrue(check.getLeftovers().get(1).isIndex());
         assertEquals(List.of(gone), check.getMissingContent());
@@ -223,5 +226,110 @@ class PartitionCheckTest {
         driver.deletePack(PACK.toString()).join();
 
         assertEquals(List.of(OTHER), index());
+    }
+
+    @Test
+    @DisplayName("an index emptied, blanked, cut or gone does not turn every pack into a leftover")
+    void untrustworthyIndex() throws IOException {
+        String name = driver.computePackFolderName(OTHER.toString());
+        Files.write(partition.resolve(".pi.new"), new byte[32]);
+        byte[][] indexes = {new byte[0], new byte[32], new byte[20], null};
+        PartitionCheck.IndexProblem[] problems = {PartitionCheck.IndexProblem.EMPTY, PartitionCheck.IndexProblem.DAMAGED,
+                PartitionCheck.IndexProblem.DAMAGED, PartitionCheck.IndexProblem.UNREADABLE};
+        for (int i = 0; i < indexes.length; i++) {
+            if (indexes[i] == null) {
+                Files.delete(partition.resolve(".pi"));
+            } else {
+                Files.write(partition.resolve(".pi"), indexes[i]);
+            }
+
+            PartitionCheck check = driver.checkPartition().join();
+
+            assertEquals(problems[i], check.getIndexProblem());
+            assertEquals(List.of(), leftovers());
+            for (String target : Arrays.asList(name, ".pi.new")) {
+                assertThrows(CompletionException.class, () -> driver.setAside(target, computer.resolve("no")).join());
+            }
+            assertTrue(Files.exists(partition.resolve(".content").resolve(name).resolve("ni")));
+            assertTrue(Files.exists(partition.resolve(".pi.new")), "it may be the only list left");
+        }
+    }
+
+    @Test
+    @DisplayName("a device without any pack has an empty index, and that is not a problem")
+    void newDevice() throws IOException {
+        writeIndex();
+        driver.setAside("none", computer.resolve("no")).exceptionally(e -> null).join();
+        org.apache.commons.io.FileUtils.deleteDirectory(partition.resolve(".content").toFile());
+
+        assertNull(driver.checkPartition().join().getIndexProblem());
+        driver.uploadPack(PACK.toString(), sourcePack().toString(), null).join();
+        assertEquals(List.of(PACK), index());
+    }
+
+    @Test
+    @DisplayName("nothing is copied to a device whose index cannot be completed afterwards")
+    void uploadRefusedBeforeTheCopy() throws IOException {
+        Files.write(partition.resolve(".pi"), new byte[20]);
+
+        assertThrows(CompletionException.class,
+                () -> driver.uploadPack(PACK.toString(), sourcePack().toString(), null).join());
+
+        assertFalse(Files.exists(partition.resolve(".content").resolve(driver.computePackFolderName(PACK.toString()))));
+        assertEquals(20, Files.size(partition.resolve(".pi")));
+    }
+
+    @Test
+    @DisplayName("a pack cut short is named, does not hide the others, and can be sent again")
+    void incompletePack() throws IOException {
+        for (String damaged : Arrays.asList("ni", "si")) {
+            writeIndex(PACK, OTHER);
+            Path folder = content(PACK);
+            if (damaged.equals("ni")) {
+                Files.write(folder.resolve("ni"), new byte[0]);
+            } else {
+                Files.delete(folder.resolve(damaged));
+            }
+
+            assertTrue(driver.getPacksList().join().stream().anyMatch(pack -> pack.getUuid().equals(OTHER)));
+            PartitionCheck check = driver.checkPartition().join();
+            assertEquals(1, check.getIncomplete().size());
+            assertEquals(PACK, check.getIncomplete().get(0).getUuid());
+            assertEquals(List.of(), leftovers());
+
+            driver.setAside(check.getIncomplete().get(0).getFolderName(), computer.resolve(damaged)).join();
+            driver.uploadPack(PACK.toString(), sourcePack().toString(), null).join();
+
+            assertEquals(Arrays.asList(PACK, OTHER), index(), "same place in the list");
+            assertTrue(driver.checkPartition().join().getIncomplete().isEmpty());
+            org.apache.commons.io.FileUtils.deleteDirectory(folder.toFile());
+        }
+    }
+
+    @Test
+    @DisplayName("the packs another tool hides from the device are not leftovers")
+    void hiddenPacks() throws IOException {
+        content(PACK);
+        ByteBuffer hidden = ByteBuffer.allocate(16);
+        hidden.putLong(PACK.getMostSignificantBits()).putLong(PACK.getLeastSignificantBits());
+        Files.write(partition.resolve(".pi.hidden"), hidden.array());
+
+        assertEquals(List.of(), leftovers());
+    }
+
+    @Test
+    @DisplayName("sending a pack that is being sent says so")
+    void sentTwice() throws IOException {
+        List<String> reasons = new ArrayList<>();
+        FsStoryTellerAsyncDriver[] uploading = new FsStoryTellerAsyncDriver[1];
+        String source = sourcePack().toString();
+        uploading[0] = DriverTestSupport.pluggedDriverMountedOn(partition, (path, uuids) ->
+                reasons.add(assertThrows(CompletionException.class,
+                        () -> uploading[0].uploadPack(PACK.toString(), source, null).join()).getCause().getMessage()));
+
+        uploading[0].uploadPack(PACK.toString(), source, null).join();
+
+        assertEquals(1, reasons.size());
+        assertTrue(reasons.get(0).contains("already being transferred"), reasons.get(0));
     }
 }

@@ -19,6 +19,8 @@
       "removePack": "Supprimer ce pack d'histoires de l'appareil",
       "sdcardsize": "Taille Carte SD :",
       "check": {
+        "failed": "Le contenu de l'appareil n'a pas pu être vérifié.",
+        "index": "La liste des packs de l'appareil est endommagée",
         "found": "{{count}} élément à vérifier sur l'appareil",
         "found_plural": "{{count}} éléments à vérifier sur l'appareil"
       },
@@ -160,6 +162,9 @@
   },
 
   "toasts": {
+    "shared": {
+      "transferLost": "STUdio a été redémarré pendant le transfert, dont l'issue n'est pas connue. Vérifiez le pack avant de compter dessus."
+    },
     "channel": {
       "lost": "Connexion au suivi interrompue. Un transfert en cours n'est pas affecté. Reconnexion...",
       "restored": "Connexion au suivi rétablie."
@@ -212,7 +217,7 @@
       "convertingFailed": "Échec de la conversion du pack.",
       "noConvertingFailed": "Échec de la récupération du pack.",
       "adding": "Ajout du pack à l'appareil...",
-      "added": "Pack ajouté à l'appareil.",
+      "added": "Pack ajouté à l'appareil. Éjectez l'appareil avant de le débrancher.",
       "addingFailed": "Échec de l'ajout du pack à l'appareil.",
       "trackingLost": "Suivi du transfert interrompu. Le transfert est toujours en cours sur l'appareil : ne débranchez pas. L'état sera vérifié à la reconnexion.",
       "removing": "Retrait du pack de l'appareil...",
@@ -319,7 +324,14 @@
     "deviceCheck": {
       "title": "Vérification de l'appareil",
       "nothing": "Plus rien à traiter.",
-      "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie.",
+      "indexProblem": {
+        "UNREADABLE": "La liste des packs de l'appareil est absente ou illisible.",
+        "DAMAGED": "La liste des packs de l'appareil est endommagée, sans doute parce qu'il a été débranché pendant une écriture.",
+        "EMPTY": "L'appareil contient des données, mais sa liste de packs est vide.",
+        "advice": "N'ajoutez et ne supprimez rien pour l'instant : les packs sont sans doute toujours sur l'appareil, et STUdio ne peut pas les distinguer des restes d'un transfert interrompu. Si cet appareil n'a vraiment aucun pack, ajoutez-en un pour continuer."
+      },
+      "incomplete": "Ces packs sont sur l'appareil, mais certains de leurs fichiers sont absents ou endommagés, le plus souvent après un transfert interrompu. Déplacez ce qu'il en reste sur cet ordinateur, puis ajoutez de nouveau le pack depuis la bibliothèque.",
+      "leftovers": "L'appareil contient des données qui n'appartiennent à aucun de ses packs, par exemple après un transfert interrompu. Elles occupent de la place et peuvent empêcher l'ajout d'un pack. Les déplacer sur cet ordinateur en garde une copie. Assurez-vous qu'aucun autre outil n'est en train d'ajouter un pack à l'appareil.",
       "folder": "Dossier",
       "index": "Liste de packs temporaire",
       "setAside": "Déplacer sur cet ordinateur",

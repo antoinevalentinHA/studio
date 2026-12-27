@@ -279,7 +279,8 @@ public class MockStoryTellerService implements IStoryTellerService {
     public CompletableFuture<JsonObject> check() {
         return CompletableFuture.completedFuture(new JsonObject()
                 .put("leftovers", new JsonArray())
-                .put("missing", new JsonArray()));
+                .put("missing", new JsonArray())
+                .put("incomplete", new JsonArray()));
     }
 
     public CompletableFuture<String> setAside(String name) {
