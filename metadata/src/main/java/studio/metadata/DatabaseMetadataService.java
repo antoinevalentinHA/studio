@@ -23,7 +23,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -39,14 +42,30 @@ public class DatabaseMetadataService {
     public static final String UNOFFICIAL_DB_PROP = "studio.db.unofficial";
     public static final String UNOFFICIAL_DB_JSON_PATH = "/.studio/db/unofficial.json";
 
-    private final Map<String, JsonObject> cachedOfficialDatabase;
+    /** `false` to only download the official database when there is none. */
+    public static final String REFRESH_PROP = "studio.db.refresh";
+    /** Packs come out a few times a month, and the database is several megabytes of someone else's server. */
+    static final Duration OFFICIAL_DB_AGE = Duration.ofDays(7);
+
+    /** Replaced as a whole: it is read while a refresh is under way. */
+    private volatile Map<String, JsonObject> cachedOfficialDatabase = Collections.emptyMap();
+    private final Callable<JsonObject> download;
 
     private JsonObject cachedUnofficialDatabase;
     private String cachedUnofficialStamp;
 
     public DatabaseMetadataService(boolean isAgent) {
+        this(isAgent, DatabaseMetadataService::downloadOfficialDatabase, task -> {
+            Thread thread = new Thread(task, "official-database-refresh");
+            // Closing STUdio does not wait for it. The database in place is untouched until the last step.
+            thread.setDaemon(true);
+            thread.start();
+        });
+    }
+
+    DatabaseMetadataService(boolean isAgent, Callable<JsonObject> download, Executor background) {
+        this.download = download;
         // Read and cache official database
-        cachedOfficialDatabase = new HashMap<>();
         if (!isAgent) {
             try {
                 LOGGER.fine("Reading and caching official metadata database");
@@ -59,28 +78,23 @@ public class DatabaseMetadataService {
                 if (packsRoot == null) {
                     throw new IllegalStateException("Failed to get json root node");
                 }
-                // Go through all packs
-                packsRoot.keySet().forEach(key -> {
-                    // One entry that is not what is expected must not cost all the others
-                    try {
-                        JsonObject packMetadata = packsRoot.getAsJsonObject(key);
-                        cachedOfficialDatabase.put(packMetadata.get("uuid").getAsString(), packMetadata);
-                    } catch (RuntimeException e) {
-                        LOGGER.log(Level.WARNING, "Ignoring an unexpected entry of the official metadata database: " + key, e);
-                    }
-                });
+                cachedOfficialDatabase = byUuid(packsRoot);
+                if (isRefreshNeeded(databasePath)) {
+                    // Not now: the server may be slow, or out of reach, and what is there is good enough to start
+                    background.execute(() -> this.fetchOfficialDatabase(packsRoot));
+                }
             } catch (FileNotFoundException e) {
                 LOGGER.log(Level.WARNING, "Missing official metadata database file", e);
-                this.fetchOfficialDatabase();
+                this.fetchOfficialDatabase(new JsonObject());
             } catch (IOException e) {
                 // Only reachable since the reader is closed: the read did not complete, so the
                 // cache was not populated, and the same fallback applies as for a missing file.
                 LOGGER.log(Level.WARNING, "Failed to read official metadata database file", e);
-                this.fetchOfficialDatabase();
+                this.fetchOfficialDatabase(new JsonObject());
             } catch (RuntimeException e) {
                 // Graceful failure on invalid file content, whatever it holds in place of what is expected
                 LOGGER.log(Level.WARNING, "Official metadata database file is invalid", e);
-                this.fetchOfficialDatabase();
+                this.fetchOfficialDatabase(new JsonObject());
             }
         }
         // Initialize empty unofficial database if needed
@@ -138,25 +152,27 @@ public class DatabaseMetadataService {
 
     public Optional<DatabasePackMetadata> getOfficialMetadata(String uuid) {
         LOGGER.fine("Fetching metadata from official database for pack: " + uuid);
-        return Optional.ofNullable(cachedOfficialDatabase.get(uuid)).map(packMetadata -> {
-            try {
-                // FIXME Handle multiple locales
-                JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
-                String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
-                JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
-                return new DatabasePackMetadata(
-                        uuid,
-                        localizedInfos.get("title").getAsString(),
-                        localizedInfos.get("description").getAsString(),
-                        THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
-                        true
-                );
-            } catch (RuntimeException e) {
-                // The content is not ours. One incomplete entry must not hide every other pack.
-                LOGGER.log(Level.WARNING, "Incomplete official metadata for pack: " + uuid, e);
-                return null;
-            }
-        });
+        return Optional.ofNullable(cachedOfficialDatabase.get(uuid)).flatMap(packMetadata -> describe(uuid, packMetadata));
+    }
+
+    private static Optional<DatabasePackMetadata> describe(String uuid, JsonObject packMetadata) {
+        try {
+            // FIXME Handle multiple locales
+            JsonObject localesAvailable = packMetadata.getAsJsonObject("locales_available");
+            String locale = localesAvailable.keySet().contains("fr_FR") ? "fr_FR" : localesAvailable.keySet().stream().findFirst().get();
+            JsonObject localizedInfos = packMetadata.getAsJsonObject("localized_infos").getAsJsonObject(locale);
+            return Optional.of(new DatabasePackMetadata(
+                    uuid,
+                    localizedInfos.get("title").getAsString(),
+                    localizedInfos.get("description").getAsString(),
+                    THUMBNAILS_STORAGE_ROOT + localizedInfos.getAsJsonObject("image").get("image_url").getAsString(),
+                    true
+            ));
+        } catch (RuntimeException e) {
+            // The content is not ours. One incomplete entry must not hide every other pack.
+            LOGGER.log(Level.WARNING, "Incomplete official metadata for pack: " + uuid, e);
+            return Optional.empty();
+        }
     }
 
     public boolean isOfficialPack(String uuid) {
@@ -193,74 +209,88 @@ public class DatabaseMetadataService {
         return Optional.empty();
     }
 
-    private void replaceOfficialDatabase(JsonObject json) {
-        // Update official database
-        try {
-            String databasePath = System.getProperty(OFFICIAL_DB_PROP, System.getProperty("user.home") + OFFICIAL_DB_JSON_PATH);
-            writeDatabaseFile(databasePath, json);
+    private static Map<String, JsonObject> byUuid(JsonObject packs) {
+        Map<String, JsonObject> byUuid = new HashMap<>();
+        packs.keySet().forEach(key -> {
+            // One entry that is not what is expected must not cost all the others
+            try {
+                JsonObject packMetadata = packs.getAsJsonObject(key);
+                byUuid.put(packMetadata.get("uuid").getAsString(), packMetadata);
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "Ignoring an unexpected entry of the official metadata database: " + key, e);
+            }
+        });
+        return byUuid;
+    }
 
-            // Go through all packs to update cache
-            json.keySet().forEach(key -> {
-                JsonObject packMetadata = json.getAsJsonObject(key);
-                String uuid = packMetadata.get("uuid").getAsString();
-                cachedOfficialDatabase.put(uuid, packMetadata);
+    /** A database given with `studio.db.official` belongs to whoever gave it: it is never refreshed. */
+    private static boolean isRefreshNeeded(String databasePath) {
+        return System.getProperty(OFFICIAL_DB_PROP) == null
+                && Boolean.parseBoolean(System.getProperty(REFRESH_PROP, "true"))
+                && new File(databasePath).lastModified() < System.currentTimeMillis() - OFFICIAL_DB_AGE.toMillis();
+    }
+
+    /**
+     * Downloads the database, and puts it in place of the former one. Whatever goes wrong, the former one
+     * stays, on the disk and in memory.
+     *
+     * <p>Packs that are no longer in the answer are kept: a pack withdrawn from the store is still on the
+     * devices and in the libraries of those who have it, and would lose its name.
+     */
+    private void fetchOfficialDatabase(JsonObject former) {
+        try {
+            LOGGER.fine("Fetching official metadata database");
+            JsonObject packs = download.call();
+            Map<String, JsonObject> known = byUuid(packs);
+            if (known.isEmpty()) {
+                throw new IllegalStateException("The answer describes no pack");
+            }
+            JsonObject merged = new JsonObject();
+            byUuid(former).forEach((uuid, packMetadata) -> {
+                // Nor must a pack lose its name because the answer now lacks part of its description
+                if (known.containsKey(uuid) && !describe(uuid, known.get(uuid)).isPresent() && describe(uuid, packMetadata).isPresent()) {
+                    known.remove(uuid);
+                }
             });
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, "Failed to update official metadata database file", e);
+            packs.entrySet().stream().filter(entry -> known.containsValue(entry.getValue()))
+                    .forEach(entry -> merged.add(entry.getKey(), entry.getValue()));
+            byUuid(former).forEach((uuid, packMetadata) -> {
+                if (!known.containsKey(uuid)) {
+                    merged.add(merged.has(uuid) ? UUID.randomUUID().toString() : uuid, packMetadata);
+                }
+            });
+            LOGGER.info("Fetched metadata, updating local database");
+            // Path may be overridden by system property `studio.db.official`
+            writeDatabaseFile(System.getProperty(OFFICIAL_DB_PROP, System.getProperty("user.home") + OFFICIAL_DB_JSON_PATH), merged);
+            cachedOfficialDatabase = byUuid(merged);
+        } catch (Exception e) {
+            // Including an answer that is not the expected JSON, such as the page of a captive portal
+            LOGGER.log(Level.SEVERE, "Failed to refresh official metadata database.", e);
         }
     }
 
-    private void fetchOfficialDatabase() {
-        try {
-            LOGGER.fine("Fetching official metadata database");
-            // Get a guest token
-            URL tokenUrl = new URL(LUNII_GUEST_TOKEN_URL);
-            HttpURLConnection tokenConnection = (HttpURLConnection) tokenUrl.openConnection();
-            tokenConnection.setRequestMethod("GET");
-            tokenConnection.setConnectTimeout(10000);
-            tokenConnection.setReadTimeout(10000);
-            int tokenStatusCode = tokenConnection.getResponseCode();
-            if (tokenStatusCode == 200) {
-                // OK, read response body
-                InputStream inputStream = tokenConnection.getInputStream();
-                String token;
-                try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-                    // Extract token from response body
-                    JsonObject tokenJson = JsonParser.parseReader(new JsonReader(bufferedReader)).getAsJsonObject();
-                    token = tokenJson.getAsJsonObject("response").getAsJsonObject("token").get("server").getAsString();
-                }
+    private static JsonObject downloadOfficialDatabase() throws IOException {
+        // Get a guest token, then call service to fetch metadata for all packs
+        String token = get(LUNII_GUEST_TOKEN_URL, null)
+                .getAsJsonObject("response").getAsJsonObject("token").get("server").getAsString();
+        return get(LUNII_PACKS_DATABASE_URL, token).getAsJsonObject("response");
+    }
 
-                // Call service to fetch metadata for all packs
-                URL url = new URL(LUNII_PACKS_DATABASE_URL);
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
-                connection.setRequestProperty("Accept", "application/json");
-                connection.setRequestProperty("X-AUTH-TOKEN", token);
-                int statusCode = connection.getResponseCode();
-                if (statusCode == 200) {
-                    // OK, read response body
-                    inputStream = connection.getInputStream();
-                    JsonObject response;
-                    try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-                        // Extract metadata database from response body
-                        JsonObject json = JsonParser.parseReader(new JsonReader(bufferedReader)).getAsJsonObject();
-                        response = json.get("response").getAsJsonObject();
-                    }
-
-                    // Try and update official database
-                    LOGGER.info("Fetched metadata, updating local database");
-                    this.replaceOfficialDatabase(response);
-                } else {
-                    LOGGER.log(Level.SEVERE, "Failed to fetch official metadata database. Status code: " + statusCode);
-                }
-            } else {
-                LOGGER.log(Level.SEVERE, "Failed to fetch guest token. Status code: " + tokenStatusCode);
-            }
-        } catch (IOException | RuntimeException e) {
-            // Including an answer that is not the expected JSON, such as the page of a captive portal
-            LOGGER.log(Level.SEVERE, "Failed to fetch official metadata database.", e);
+    private static JsonObject get(String url, String token) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(10000);
+        connection.setReadTimeout(10000);
+        if (token != null) {
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("X-AUTH-TOKEN", token);
+        }
+        int statusCode = connection.getResponseCode();
+        if (statusCode != 200) {
+            throw new IOException("Status code: " + statusCode + " from " + url);
+        }
+        try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+            return JsonParser.parseReader(new JsonReader(reader)).getAsJsonObject();
         }
     }
 
