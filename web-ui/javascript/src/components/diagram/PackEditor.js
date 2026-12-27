@@ -21,6 +21,7 @@ import ActionPortFactory from "./factories/ActionPortFactory";
 import StagePortFactory from "./factories/StagePortFactory";
 import PackDiagramModel from "./models/PackDiagramModel";
 import PackDiagramWidget from "./widgets/PackDiagramWidget";
+import DeleteSelectionAction from "./actions/DeleteSelectionAction";
 import FixedZoomCanvasAction from "./actions/FixedZoomCanvasAction";
 import IssueReportToast from "../IssueReportToast";
 import Modal from "../Modal";
@@ -41,9 +42,10 @@ class PackEditor extends React.Component {
     constructor(props) {
         super(props);
 
-        let engine = createEngine({registerDefaultZoomCanvasAction: false});
+        let engine = createEngine({registerDefaultZoomCanvasAction: false, registerDefaultDeleteItemsAction: false});
 
         engine.getActionEventBus().registerAction(new FixedZoomCanvasAction());
+        engine.getActionEventBus().registerAction(new DeleteSelectionAction());
 
         // No loose links
         const state = engine.getStateMachine().getCurrentState();

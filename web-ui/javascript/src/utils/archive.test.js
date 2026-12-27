@@ -342,6 +342,18 @@ describe('reading an archive', () => {
         expect(nodeNamed(read, 'Stage b').homePort).toBeFalsy();
     });
 
+    it('ignores an OK transition that neither a button nor autoplay can follow', async () => {
+        const read = await readFromArchive(await archive(pack({
+            stageNodes: [stage('a', {squareOne: true}), stage('b', {
+                okTransition: {actionNode: 'x', optionIndex: 0},
+                controlSettings: {wheel: false, ok: false, home: false, pause: false, autoplay: false}
+            })],
+            actionNodes: [{id: 'x', options: [uuid('b')]}]
+        })));
+
+        expect(nodeNamed(read, 'Stage b').okPort).toBeFalsy();
+    });
+
     it('recognizes assets by their extension', async () => {
         const read = async image => (await readFromArchive(await archive(
             pack({stageNodes: [stage('a', {squareOne: true, image})]}), {['assets/' + image]: 'AAAA'}))).getEntryPoint().getImage();

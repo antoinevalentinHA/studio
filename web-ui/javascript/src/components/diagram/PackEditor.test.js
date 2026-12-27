@@ -501,6 +501,56 @@ describe('with the keyboard', () => {
         expect([!!cover.isSelected(), !!menu.isSelected()]).toEqual([true, false]);
     });
 
+    describe('the delete key', () => {
+
+        // The library listens to the document
+        const strike = (element, key) => act(() => {
+            element.dispatchEvent(new KeyboardEvent('keydown', {key, keyCode: key === 'Delete' ? 46 : 8, bubbles: true}));
+        });
+        const selected = async () => {
+            show(new PackDiagramModel(), '');
+            await add('stage');
+            const [node] = model().getNodes();
+            act(() => {
+                model().clearSelection();
+                node.setSelected(true);
+            });
+        };
+
+        it('removes the selection when nothing has the focus, as after a click on a node', async () => {
+            for (const key of ['Delete', 'Backspace']) {
+                await selected();
+                strike(document.body, key);
+                expect(model().getNodes()).toEqual([]);
+            }
+        });
+
+        it('removes a node from its name, where only a slip would use the other key', async () => {
+            await selected();
+            strike(container.querySelector('.stage-node .editable-text'), 'Backspace');
+            expect(model().getNodes().length).toBe(1);
+
+            strike(container.querySelector('.stage-node .editable-text'), 'Delete');
+            expect(model().getNodes()).toEqual([]);
+        });
+
+        it('leaves the node alone from a control, a field or the bar', async () => {
+            await selected();
+            const others = [...container.querySelectorAll('[data-nodeid] [role=button]:not(.editable-text), input, textarea, .tray [role=button], button')];
+            expect(others.length).toBeGreaterThan(8);
+            others.forEach(element => ['Delete', 'Backspace'].forEach(key => strike(element, key)));
+            expect(model().getNodes().length).toBe(1);
+        });
+
+        it('leaves it alone behind a dialog', async () => {
+            await selected();
+            await click(container.querySelector('.tray .help'));
+            expect(dialog()).not.toBeNull();
+            strike(document.body, 'Delete');
+            expect(model().getNodes().length).toBe(1);
+        });
+    });
+
     it('a name is edited, and the focus comes back to it', async () => {
         show(new PackDiagramModel(), '');
         await add('stage');
