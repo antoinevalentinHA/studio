@@ -58,6 +58,9 @@ public class LibraryService {
     public static final String TMP_DIR_PATH = "/.studio/tmp/";
     /** A copy that has not ended, or that a crash cut short. Never a pack. */
     static final String PARTIAL_COPY_PREFIX = ".copying-";
+    /** A pack folder being replaced, followed by a random UUID and its name. */
+    private static final String FORMER_PREFIX = PARTIAL_COPY_PREFIX + "former-";
+    private static final int UUID_LENGTH = 36;
 
     private final Logger LOGGER = LoggerFactory.getLogger(LibraryService.class);
 
@@ -122,6 +125,8 @@ public class LibraryService {
                 throw new IllegalStateException("Failed to initialize local library");
             }
         }
+
+        bringBackFormerPacks();
 
         // Create the temp folder if needed
         File tmpFolder = new File(tmpDirPath());
@@ -747,25 +752,48 @@ public class LibraryService {
             FileUtils.deleteQuietly(unpacked.toFile());
             return false;
         }
+        // Brought into the library first, under a name it does not list: only two renames are then left
+        Path incoming = dest.resolveSibling(PARTIAL_COPY_PREFIX + "incoming-" + UUID.randomUUID() + "-" + dest.getFileName());
         // The pack it replaces is put aside, and goes only once the new one is there
-        Path former = dest.resolveSibling(PARTIAL_COPY_PREFIX + "former-" + UUID.randomUUID() + "-" + dest.getFileName());
+        Path former = dest.resolveSibling(FORMER_PREFIX + UUID.randomUUID() + "-" + dest.getFileName());
         boolean replaces = Files.isDirectory(dest);
-        if (replaces) {
-            Files.move(dest, former);
-        }
         try {
-            moveIntoLibrary(unpacked, dest);
-        } catch (IOException e) {
+            moveIntoLibrary(unpacked, incoming);
             if (replaces) {
-                Files.move(former, dest);
+                Files.move(dest, former);
             }
-            throw e;
+            try {
+                Files.move(incoming, dest);
+            } catch (IOException e) {
+                if (replaces) {
+                    Files.move(former, dest);
+                }
+                throw e;
+            }
         } finally {
+            FileUtils.deleteQuietly(incoming.toFile());
             FileUtils.deleteQuietly(unpacked.toFile());
         }
         FileUtils.deleteQuietly(former.toFile());
         Files.delete(uploaded);
         return true;
+    }
+
+    /** STUdio was stopped between the two renames of a replacement: the former pack takes its name back. */
+    private void bringBackFormerPacks() {
+        File[] formers = new File(libraryPath()).listFiles((folder, name) -> name.startsWith(FORMER_PREFIX)
+                && name.length() > FORMER_PREFIX.length() + UUID_LENGTH + 1);
+        for (File former : formers == null ? new File[0] : formers) {
+            Path dest = former.toPath().resolveSibling(former.getName().substring(FORMER_PREFIX.length() + UUID_LENGTH + 1));
+            try {
+                if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                    LOGGER.warn("Bringing back a pack whose replacement was interrupted: " + dest.getFileName());
+                    Files.move(former.toPath(), dest);
+                }
+            } catch (IOException e) {
+                LOGGER.error("Failed to bring back a pack, which is still in " + former, e);
+            }
+        }
     }
 
     public boolean deletePack(String packPath) {

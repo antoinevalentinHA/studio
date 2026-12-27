@@ -168,6 +168,20 @@ class LibraryFsPackImportTest {
     }
 
     @Test
+    @DisplayName("a pack whose replacement was interrupted is back at the next start, unless the new one is there")
+    void interruptedReplacement() throws IOException {
+        String former = ".copying-former-" + java.util.UUID.randomUUID() + "-";
+        Files.write(Files.createDirectories(library.resolve(former + UUID)).resolve("ni"), bytes("old"));
+        Files.write(Files.createDirectories(library.resolve(former + "other")).resolve("ni"), bytes("old"));
+        Files.write(Files.createDirectories(library.resolve("other")).resolve("ni"), bytes("new"));
+
+        new LibraryService(new DatabaseMetadataService(true));
+
+        assertArrayEquals(bytes("old"), Files.readAllBytes(library.resolve(UUID).resolve("ni")));
+        assertArrayEquals(bytes("new"), Files.readAllBytes(library.resolve("other").resolve("ni")));
+    }
+
+    @Test
     @DisplayName("a pack folder already in the library is replaced")
     void existingPackFolderIsReplaced() throws IOException {
         Path existing = Files.createDirectories(library.resolve(UUID));
