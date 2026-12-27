@@ -195,6 +195,9 @@ class StageNodeModel extends NodeModel {
         clone.stage = this.stage.clone();
         if (this.fromPort) {
             clone.fromPort = this.fromPort.clone(lookupTable);
+        } else {
+            // An ordinary node needs the input that the entry point does not have
+            clone.fromPort = clone.addPort(clone.createIncomingPort("from"));
         }
         if (this.okPort) {
             clone.okPort = this.okPort.clone(lookupTable);

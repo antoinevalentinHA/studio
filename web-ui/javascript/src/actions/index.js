@@ -439,6 +439,7 @@ export const actionLoadSampleInEditor = (t) => {
     }
 };
 
+/** Reports what happens itself, and resolves in every case: with true when the pack is in the library. */
 export const actionUploadToLibrary = (uuid, path, packData, t) => {
     return dispatch => {
         let toastId = toast(t('toasts.library.uploading'), { autoClose: false });
@@ -460,6 +461,7 @@ export const actionUploadToLibrary = (uuid, path, packData, t) => {
                     });
                     // Refresh device metadata and packs list
                     dispatch(actionRefreshLibrary(t));
+                    return true;
                 } else {
                     toast.update(toastId, { type: toast.TYPE.ERROR, render: <IssueReportToast content={<>{t('toasts.library.uploadingFailed')}</>} />, autoClose: false });
                 }

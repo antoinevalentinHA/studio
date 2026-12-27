@@ -70,7 +70,14 @@ class PackDiagramWidget extends React.Component {
 
     checkFilename = (e) => {
         this.onInputBlur(e);
-        if (this.props.editor.filename !== generateFilename(this.props.diagramEngine.getModel())) {
+        let model = this.props.diagramEngine.getModel();
+        if (isNaN(model.version)) {
+            // The field was left empty. It would be written as null, which no reader expects.
+            model.version = 1;
+            this.forceUpdate();
+        }
+        // The name is made of the uuid of the entry point
+        if (model.getEntryPoint() && this.props.editor.filename !== generateFilename(model)) {
             this.showFilenameSuggestionDialog();
         }
     };
@@ -250,6 +257,12 @@ class PackDiagramWidget extends React.Component {
         console.log('Verifying diagram...');
         let engine = this.props.diagramEngine;
         let model = engine.getModel();
+
+        if (!model.getEntryPoint()) {
+            this.props.setDiagramErrors({});
+            toast.error(t('toasts.editor.missingEntryPoint'));
+            return;
+        }
 
         let errors = {};
         let actionNodesCount = 0;
