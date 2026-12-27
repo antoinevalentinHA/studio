@@ -148,4 +148,24 @@ class ImageConversionTest {
             Rle4Bitmap.decode(java.util.Arrays.copyOf(bitmap, 80));
         });
     }
+
+    @Test
+    @DisplayName("a bitmap cut in its pixels is an error too, wherever it is cut")
+    void truncatedPixels() throws IOException {
+        BufferedImage detailed = blank(320, 240);
+        java.util.Random random = new java.util.Random(1);
+        int[] colors = {0xffffff, 0xff0000, 0x00ff00, 0x0000ff};
+        for (int y = 0; y < 240; y++) {
+            for (int x = 0; x < 320; x++) {
+                detailed.setRGB(x, y, colors[random.nextInt(colors.length)]);
+            }
+        }
+        byte[] bitmap = ImageConversion.anyToRLECompressedBitmap(png(detailed));
+
+        Rle4Bitmap.decode(bitmap);
+        for (int length = bitmap.length / 2; length < bitmap.length / 2 + 200; length++) {
+            byte[] cut = java.util.Arrays.copyOf(bitmap, length);
+            assertThrows(IOException.class, () -> Rle4Bitmap.decode(cut), length + " bytes");
+        }
+    }
 }

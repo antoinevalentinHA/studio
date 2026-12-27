@@ -60,7 +60,8 @@ final class Rle4Bitmap {
             bb.position(bb.getInt(10));
             int x = 0;
             int y = height - 1;     // Rows are stored bottom-up
-            while (y >= 0 && bb.remaining() >= 2) {
+            boolean ended = false;
+            while (!ended && y >= 0 && bb.remaining() >= 2) {
                 int count = bb.get() & 0xff;
                 int value = bb.get() & 0xff;
                 if (count > 0) {
@@ -72,7 +73,7 @@ final class Rle4Bitmap {
                     x = 0;
                     y--;
                 } else if (value == 1) {
-                    break;
+                    ended = true;
                 } else if (value == 2) {
                     x += bb.get() & 0xff;
                     y -= bb.get() & 0xff;
@@ -89,6 +90,10 @@ final class Rle4Bitmap {
                         bb.get();
                     }
                 }
+            }
+            // Neither the end marker nor every row: the file was cut, and the rest would be black
+            if (!ended && y >= 0 && !(y == 0 && x >= width)) {
+                throw new IOException("Truncated RLE4 bitmap: " + (y + 1) + " rows are missing");
             }
             return image;
         } catch (RuntimeException e) {
