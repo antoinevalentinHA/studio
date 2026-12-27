@@ -32,7 +32,7 @@ import java.util.stream.Stream;
  * <p>The list of packs exists nowhere but on the card, whose content folders carry only the end of a
  * pack's UUID, and a card is what gets corrupted. A copy is the file as it stands, whatever it holds.
  *
- * <p>There is one folder per device, named after its metadata file. A list that is already the latest
+ * <p>There is one folder per device, named after its serial number. A list that is already the latest
  * copy is not copied again. Beyond {@link #KEPT} copies the oldest ones go, except the last of each
  * day: moving packs around fifty times in a row must not push out everything older.
  */
@@ -154,13 +154,16 @@ class PackIndexBackups {
         return folder.resolve(deviceName(index.resolveSibling(".md")));
     }
 
-    /** Tells devices apart without having to understand the metadata, whose layout depends on the model. */
+    /**
+     * Tells devices apart by their serial number, which stays the same when the firmware is updated.
+     * Metadata without one, or of an unknown layout, is taken as a whole.
+     */
     private static String deviceName(Path metadata) throws IOException {
         if (!Files.isRegularFile(metadata)) {
             return "unknown";
         }
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(metadata));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(identity(Files.readAllBytes(metadata)));
             StringBuilder name = new StringBuilder();
             for (int i = 0; i < 4; i++) {
                 name.append(String.format("%02x", digest[i]));
@@ -169,5 +172,26 @@ class PackIndexBackups {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static byte[] identity(byte[] metadata) {
+        int version = metadata.length < 2 ? 0 : (metadata[0] & 0xff) | (metadata[1] & 0xff) << 8;
+        byte[] serial = new byte[0];
+        if (version >= 1 && version <= 3 && metadata.length >= 18) {
+            serial = Arrays.copyOfRange(metadata, 10, 18);
+            long number = ByteBuffer.wrap(serial).getLong();
+            if (number == 0L || number == -1L || number == -4294967296L) {
+                // What the driver knows as "no serial number"
+                return metadata;
+            }
+        } else if (version >= 6 && version <= 7 && metadata.length >= 50) {
+            serial = Arrays.copyOfRange(metadata, 26, 50);
+        }
+        for (byte b : serial) {
+            if (b != 0 && b != -1) {
+                return serial;
+            }
+        }
+        return metadata;
     }
 }

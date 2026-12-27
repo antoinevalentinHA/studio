@@ -149,6 +149,58 @@ class IndexRestorationTest {
     }
 
     @Test
+    @DisplayName("a temporary index cut between two packs does not hide the full copy it is the beginning of")
+    void temporaryIndexCut() throws IOException {
+        Files.write(card.resolve(".pi"), new byte[0]);
+        Files.write(card.resolve(".pi.new"), index(A));
+
+        assertEquals(List.of(A, B, C), check().getRestorable());
+    }
+
+    @Test
+    @DisplayName("a list found only in the temporary index is proposed again after a restoration that failed")
+    void failedRestoration() throws Exception {
+        driver.reorderPacks(Arrays.asList(C.toString(), A.toString(), B.toString())).join();
+        Files.write(card.resolve(".pi"), new byte[0]);
+        Files.write(card.resolve(".pi.new"), index(B, A, C));
+        Object writer = new BackedUpPackIndexWriter((path, packs) -> { throw new IOException("unplugged"); },
+                new PackIndexBackups(DriverTestSupport.backupsOf(card)));
+        DriverTestSupport.setDriverField(driver, "packIndexWriter", writer);
+
+        assertThrows(CompletionException.class, () -> driver.restoreIndex(folder.resolve("recovered")).join());
+
+        assertEquals(List.of(B, A, C), check().getRestorable());
+    }
+
+    @Test
+    @DisplayName("a device keeps its lists when its firmware is updated, on each generation")
+    void updatedFirmware() throws IOException {
+        byte[] v3 = new byte[80];
+        v3[0] = 7;
+        System.arraycopy("3.1.2".getBytes(), 0, v3, 2, 5);
+        java.util.Arrays.fill(v3, 26, 50, (byte) '4');
+        byte[] v2 = new byte[512];
+        v2[0] = 3;
+        v2[6] = 2;
+        v2[17] = 42;
+        for (byte[] metadata : List.of(v3, v2)) {
+            Files.write(card.resolve(".md"), metadata);
+            Files.write(card.resolve(".pi"), index(C, B, A));
+            driver.reorderPacks(Arrays.asList(A.toString(), B.toString(), C.toString())).join();
+            metadata[metadata == v3 ? 4 : 8] = '3';
+            Files.write(card.resolve(".md"), metadata);
+            Files.write(card.resolve(".pi"), new byte[0]);
+
+            assertEquals(List.of(A, B, C), check().getRestorable());
+
+            // Another serial number: another device
+            metadata[metadata == v3 ? 30 : 17]++;
+            Files.write(card.resolve(".md"), metadata);
+            assertTrue(check().getRestorable().isEmpty());
+        }
+    }
+
+    @Test
     @DisplayName("the list of one device is not given to another")
     void anotherDevice() throws IOException {
         Files.write(card.resolve(".md"), new byte[]{7, 0, '3', '.', '3', 9, 9, 9});
